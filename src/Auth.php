@@ -47,14 +47,14 @@ class Auth {
 
     public static function require(?string $role = null): void {
         if (!self::check($role)) {
-            header('Location: /capstone-ai/public/dang_nhap.php');
+            header('Location: /edura/public/dang_nhap.php');
             exit;
         }
     }
 
     public static function logout(): void {
         session_destroy();
-        header('Location: /capstone-ai/public/dang_nhap.php');
+        header('Location: /edura/public/dang_nhap.php');
         exit;
     }
 }

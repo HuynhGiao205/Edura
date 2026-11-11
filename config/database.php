@@ -25,4 +25,3 @@ function getDB(): PDO {
     }
     return $pdo;
 }
-alo
