@@ -24,4 +24,4 @@ function getDB(): PDO {
         }
     }
     return $pdo;
-} 
+} t ttt
