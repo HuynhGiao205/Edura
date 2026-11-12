@@ -43,7 +43,16 @@ if (isset($_GET['toggle_id'])) {
     }
 }
 
-// Lấy danh sách người dùng
+// Xử lý Bật/Tắt Bảo trì
+if (isset($_GET['toggle_maintenance'])) {
+    $current = Auth::isMaintenance() ? '1' : '0';
+    $new = ($current === '1') ? '0' : '1';
+    getDB()->prepare("UPDATE system_settings SET setting_value = ? WHERE setting_key = 'maintenance_mode'")->execute([$new]);
+    header('Location: quan_ly_nguoi_dung.php');
+    exit;
+}
+
+$maintenance = Auth::isMaintenance() ? '1' : '0';
 $users = getDB()->query("SELECT * FROM users ORDER BY role ASC, id DESC")->fetchAll();
 ?>
 <!DOCTYPE html>
@@ -57,6 +66,20 @@ $users = getDB()->query("SELECT * FROM users ORDER BY role ASC, id DESC")->fetch
     <div class="container mt-5 mb-5">
         <a href="../trang_chu.php" class="text-decoration-none mb-3 d-inline-block">← Về Trang chủ</a>
         
+        <!-- KHUNG TRẠNG THÁI HỆ THỐNG -->
+        <div class="alert <?= $maintenance === '1' ? 'alert-danger' : 'alert-success' ?> d-flex justify-content-between align-items-center shadow-sm">
+            <div>
+                <h5 class="mb-0 fw-bold">
+                    Trạng thái hệ thống: 
+                    <?= $maintenance === '1' ? '🔴 ĐANG BẢO TRÌ' : '🟢 HOẠT ĐỘNG BÌNH THƯỜNG' ?>
+                </h5>
+                <small><?= $maintenance === '1' ? 'Học viên và Giáo viên hiện không thể truy cập hệ thống.' : 'Mọi người có thể sử dụng hệ thống bình thường.' ?></small>
+            </div>
+            <a href="?toggle_maintenance=1" class="btn <?= $maintenance === '1' ? 'btn-success' : 'btn-danger' ?> fw-bold" onclick="return confirm('Bạn có chắc muốn thay đổi trạng thái hệ thống?');">
+                <?= $maintenance === '1' ? 'Tắt Bảo trì (Mở lại)' : 'Bật Bảo trì (Đóng hệ thống)' ?>
+            </a>
+        </div>
+
         <div class="card shadow-sm border-0">
             <div class="card-body p-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">

@@ -41,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <title>Làm bài</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
     <div class="container mt-5 mb-5">
@@ -56,6 +57,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <strong>Đề bài (Chủ đề: <?= htmlspecialchars($question['topic']) ?>):</strong><br><br>
                             <div class="fs-5"><?= nl2br(htmlspecialchars($question['content'])) ?></div>
                             
+                            <!-- HIỂN THỊ TỆP ĐÍNH KÈM -->
+                            <?php if (!empty($question['attachment'])): ?>
+                                <hr>
+                                <div class="mt-2">
+                                    <strong><i class="fas fa-paperclip"></i> Tệp đính kèm:</strong> 
+                                    <a href="../uploads/<?= htmlspecialchars($question['attachment']) ?>" target="_blank" class="btn btn-sm btn-outline-primary ms-2">
+                                        <i class="fas fa-download"></i> Tải xuống
+                                    </a>
+                                </div>
+                            <?php endif; ?>
+
                             <?php if (!empty($question['deadline'])): ?>
                                 <hr>
                                 <div class="text-danger fw-bold">

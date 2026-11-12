@@ -8,7 +8,7 @@ function getDB(): PDO {
     static $pdo = null;
     if ($pdo === null) {
         $host = 'localhost';
-        $db   = 'capstone_ai';
+        $db   = 'edura';
         $user = 'root';
         $pass = ''; // Mặc định XAMPP không có mật khẩu
         $dsn  = "mysql:host=$host;dbname=$db;charset=utf8mb4";

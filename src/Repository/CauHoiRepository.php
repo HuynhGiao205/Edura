@@ -13,8 +13,8 @@ class CauHoiRepository {
     public function taoMoi(array $data): int {
         $stmt = getDB()->prepare("
             INSERT INTO questions 
-            (content, type, options, correct_answer, rubric, difficulty, topic, deadline, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (content, type, options, correct_answer, rubric, difficulty, topic, deadline, attachment, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $data['content'],
@@ -24,7 +24,8 @@ class CauHoiRepository {
             $data['rubric'] ?? null,
             $data['difficulty'] ?? 1,
             $data['topic'] ?? null,
-            $data['deadline'] ?? null, // Thêm deadline
+            $data['deadline'] ?? null,
+            $data['attachment'] ?? null, // Thêm tệp đính kèm
             $data['created_by']
         ]);
         return (int) getDB()->lastInsertId();
