@@ -8,13 +8,19 @@ if (!in_array(Auth::user()['role'], ['teacher', 'admin'])) {
 }
 
 $message = '';
+<<<<<<< HEAD
 
 // 1. XỬ LÝ THÊM TÀI LIỆU MỚI
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add') {
+=======
+// Xử lý thêm tài liệu
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+>>>>>>> origin/main
     $title = trim($_POST['title'] ?? '');
     $topic = trim($_POST['topic'] ?? '');
     $content = trim($_POST['content'] ?? '');
     
+<<<<<<< HEAD
     $filePath = null;
     if (isset($_FILES['document']) && $_FILES['document']['error'] === UPLOAD_ERR_OK) {
         $fileName = time() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '', $_FILES['document']['name']);
@@ -60,6 +66,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+=======
+    if ($title && $topic && $content) {
+        $stmt = getDB()->prepare("INSERT INTO learning_materials (title, content, source_type, topic) VALUES (?, ?, 'rubric', ?)");
+        $stmt->execute([$title, $content, $topic]);
+        $message = 'Đã thêm tài liệu Rubric thành công!';
+    } else {
+        $message = 'Vui lòng nhập đầy đủ thông tin.';
+    }
+}
+
+// Lấy danh sách tài liệu
+>>>>>>> origin/main
 $materials = getDB()->query("SELECT * FROM learning_materials ORDER BY id DESC")->fetchAll();
 ?>
 <!DOCTYPE html>
@@ -68,13 +86,17 @@ $materials = getDB()->query("SELECT * FROM learning_materials ORDER BY id DESC")
     <meta charset="UTF-8">
     <title>Quản lý Tài liệu RAG</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<<<<<<< HEAD
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+=======
+>>>>>>> origin/main
 </head>
 <body class="bg-light">
     <div class="container mt-5 mb-5">
         <a href="../trang_chu.php" class="text-decoration-none mb-3 d-inline-block">← Về Trang chủ</a>
         
         <div class="row">
+<<<<<<< HEAD
             <!-- FORM THÊM TÀI LIỆU MỚI -->
             <div class="col-md-4">
                 <div class="card shadow-sm border-0">
@@ -101,11 +123,33 @@ $materials = getDB()->query("SELECT * FROM learning_materials ORDER BY id DESC")
                                 <input type="file" name="document" class="form-control form-control-sm">
                             </div>
                             <button type="submit" class="btn btn-primary w-100 fw-bold">Thêm Tài liệu</button>
+=======
+            <div class="col-md-5">
+                <div class="card shadow-sm border-0">
+                    <div class="card-body p-4">
+                        <h4 class="mb-3">Thêm Tài liệu chấm điểm (Rubric)</h4>
+                        <?php if ($message): ?><div class="alert alert-info"><?= $message ?></div><?php endif; ?>
+                        <form method="POST">
+                            <div class="mb-3">
+                                <label class="form-label">Chủ đề (Phải khớp với câu hỏi)</label>
+                                <input type="text" name="topic" class="form-control" required placeholder="VD: Lập trình">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Tên tài liệu</label>
+                                <input type="text" name="title" class="form-control" required placeholder="VD: Rubric chấm môn Lập trình">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Nội dung tiêu chí</label>
+                                <textarea name="content" class="form-control" rows="4" required placeholder="1) Đúng thuật toán (4đ)..."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100">Thêm Tài liệu</button>
+>>>>>>> origin/main
                         </form>
                     </div>
                 </div>
             </div>
             
+<<<<<<< HEAD
             <!-- DANH SÁCH TÀI LIỆU -->
             <div class="col-md-8">
                 <div class="card shadow-sm border-0">
@@ -202,12 +246,29 @@ $materials = getDB()->query("SELECT * FROM learning_materials ORDER BY id DESC")
                                 </div>
                             <?php endforeach; ?>
                         </div>
+=======
+            <div class="col-md-7">
+                <div class="card shadow-sm border-0">
+                    <div class="card-body p-4">
+                        <h4 class="mb-3">Kho tài liệu hiện có</h4>
+                        <ul class="list-group">
+                            <?php foreach ($materials as $m): ?>
+                                <li class="list-group-item">
+                                    <h6 class="fw-bold text-primary mb-1">[<?= htmlspecialchars($m['topic']) ?>] - <?= htmlspecialchars($m['title']) ?></h6>
+                                    <p class="mb-0 text-muted small"><?= nl2br(htmlspecialchars(mb_substr($m['content'], 0, 100))) ?>...</p>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+>>>>>>> origin/main
                     </div>
                 </div>
             </div>
         </div>
     </div>
+<<<<<<< HEAD
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+=======
+>>>>>>> origin/main
 </body>
 </html>

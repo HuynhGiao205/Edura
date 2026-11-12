@@ -30,7 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Vui lòng nhập câu trả lời!';
     } else {
         $submissionId = $nopRepo->taoMoi(Auth::user()['id'], $questionId, $answer);
+<<<<<<< HEAD
         // Chuyển hướng sang trang kết quả kèm theo cờ tự động chấm điểm
+=======
+>>>>>>> origin/main
         header("Location: ket_qua.php?id=" . $submissionId . "&auto_grade=1");
         exit;
     }
@@ -40,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
+<<<<<<< HEAD
     <title>Làm bài thi - Edura AI</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -83,6 +87,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 </div>
                             <?php endif; ?>
 
+=======
+    <title>Làm bài</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <div class="container mt-5 mb-5">
+        <div class="row justify-content-center">
+            <div class="col-md-10">
+                <a href="danh_sach_bai_kiem_tra.php" class="text-decoration-none mb-3 d-inline-block">← Quay lại danh sách</a>
+                
+                <div class="card shadow-sm border-0">
+                    <div class="card-body p-4">
+                        <h3 class="mb-4">Bài làm của bạn</h3>
+                        
+                        <div class="alert alert-primary bg-opacity-10 border-primary border-start border-4">
+                            <strong>Đề bài (Chủ đề: <?= htmlspecialchars($question['topic']) ?>):</strong><br><br>
+                            <div class="fs-5"><?= nl2br(htmlspecialchars($question['content'])) ?></div>
+                            
+>>>>>>> origin/main
                             <?php if (!empty($question['deadline'])): ?>
                                 <hr>
                                 <div class="text-danger fw-bold">
@@ -101,6 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 ⛔ Đã quá hạn nộp bài. Hệ thống đã đóng bài kiểm tra này.
                             </div>
                         <?php else: ?>
+<<<<<<< HEAD
                             <form method="POST" id="quizForm">
                                 <div class="mb-3">
                                     <label class="form-label fw-bold">Câu trả lời của bạn:</label>
@@ -110,6 +134,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <button type="submit" class="btn btn-success w-100 fw-bold py-3 fs-5" onclick="return confirm('Bạn có chắc chắn muốn nộp bài? Hệ thống sẽ không thể hoàn tác sau khi nộp.');">
                                     <i class="fas fa-paper-plane"></i> Nộp bài và Chấm điểm
                                 </button>
+=======
+                            <form method="POST">
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Câu trả lời của bạn:</label>
+                                    <textarea name="answer" class="form-control" rows="10" placeholder="Nhập nội dung bài làm tại đây..." required><?= htmlspecialchars($_POST['answer'] ?? '') ?></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-success w-100 fw-bold py-2 fs-5">Nộp bài</button>
+>>>>>>> origin/main
                             </form>
                         <?php endif; ?>
                     </div>
@@ -117,6 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
         </div>
     </div>
+<<<<<<< HEAD
 
     <!-- SCRIPT CHỐNG GIAN LẬN -->
     <script>
@@ -151,5 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         });
     </script>
+=======
+>>>>>>> origin/main
 </body>
 </html>

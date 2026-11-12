@@ -43,6 +43,7 @@ if (isset($_GET['toggle_id'])) {
     }
 }
 
+<<<<<<< HEAD
 // Xử lý Bật/Tắt Bảo trì
 if (isset($_GET['toggle_maintenance'])) {
     $current = Auth::isMaintenance() ? '1' : '0';
@@ -53,6 +54,9 @@ if (isset($_GET['toggle_maintenance'])) {
 }
 
 $maintenance = Auth::isMaintenance() ? '1' : '0';
+=======
+// Lấy danh sách người dùng
+>>>>>>> origin/main
 $users = getDB()->query("SELECT * FROM users ORDER BY role ASC, id DESC")->fetchAll();
 ?>
 <!DOCTYPE html>
@@ -66,6 +70,7 @@ $users = getDB()->query("SELECT * FROM users ORDER BY role ASC, id DESC")->fetch
     <div class="container mt-5 mb-5">
         <a href="../trang_chu.php" class="text-decoration-none mb-3 d-inline-block">← Về Trang chủ</a>
         
+<<<<<<< HEAD
         <!-- KHUNG TRẠNG THÁI HỆ THỐNG -->
         <div class="alert <?= $maintenance === '1' ? 'alert-danger' : 'alert-success' ?> d-flex justify-content-between align-items-center shadow-sm">
             <div>
@@ -80,6 +85,8 @@ $users = getDB()->query("SELECT * FROM users ORDER BY role ASC, id DESC")->fetch
             </a>
         </div>
 
+=======
+>>>>>>> origin/main
         <div class="card shadow-sm border-0">
             <div class="card-body p-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">
