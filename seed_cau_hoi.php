@@ -101,3 +101,5 @@ foreach ($questions as $q) {
 echo "<h2>Đã thêm thành công $count câu hỏi mẫu vào Ngân hàng đề thi!</h2>";
 echo "<p>Bây giờ bạn có thể quay lại trang <a href='public/giao_vien/danh_sach_cau_hoi.php'>Quản lý Câu hỏi</a> để xem.</p>";
 ?>
+
+....
