@@ -36,33 +36,44 @@ $totalPending = getDB()->query("
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Thống kê Năng lực</title>
+    <title>Thống kê Năng lực - Edura AI</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f3f6f9; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; margin: 0; padding: 0; }
+        .wrapper { display: flex; width: 100%; min-height: calc(100vh - 64px); }
+        .main-content { width: 100%; padding: 40px; overflow-x: auto; }
+    </style>
 </head>
-<body class="bg-light">
-    <div class="container mt-5 mb-5">
-        <a href="../trang_chu.php" class="text-decoration-none mb-3 d-inline-block">← Về Trang chủ</a>
-        
-        <div class="row mb-4">
-            <div class="col-md-6">
-                <div class="card shadow-sm border-0 text-center p-4">
-                    <h5 class="text-muted">Bài đã chấm</h5>
-                    <h1 class="display-4 fw-bold text-success"><?= $totalEvaluated ?></h1>
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="card shadow-sm border-0 text-center p-4">
-                    <h5 class="text-muted">Bài chờ chấm</h5>
-                    <h1 class="display-4 fw-bold text-warning"><?= $totalPending ?></h1>
-                </div>
-            </div>
-        </div>
+<body>
 
-        <div class="card shadow-sm border-0">
-            <div class="card-body p-4">
-                <h4 class="mb-4">Biểu đồ phân loại năng lực</h4>
-                <div style="max-width: 500px; margin: 0 auto;">
-                    <canvas id="chartNangLuc"></canvas>
+    <?php require __DIR__ . '/../../src/Navbar.php'; ?>
+
+    <div class="wrapper">
+        <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
+        
+        <div class="main-content">
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card shadow-sm border-0 text-center p-4">
+                        <h5 class="text-muted">Bài đã chấm</h5>
+                        <h1 class="display-4 fw-bold text-success"><?= $totalEvaluated ?></h1>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card shadow-sm border-0 text-center p-4">
+                        <h5 class="text-muted">Bài chờ chấm</h5>
+                        <h1 class="display-4 fw-bold text-warning"><?= $totalPending ?></h1>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4">
+                    <h4 class="mb-4">Biểu đồ phân loại năng lực</h4>
+                    <div style="max-width: 500px; margin: 0 auto;">
+                        <canvas id="chartNangLuc"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
@@ -73,7 +84,7 @@ $totalPending = getDB()->query("
     <script>
         const ctx = document.getElementById('chartNangLuc').getContext('2d');
         const myChart = new Chart(ctx, {
-            type: 'doughnut', // Biểu đồ tròn rỗng
+            type: 'doughnut',
             data: {
                 labels: ['Giỏi', 'Khá', 'Trung bình', 'Yếu'],
                 datasets: [{
@@ -84,10 +95,7 @@ $totalPending = getDB()->query("
                         <?= $stats['yếu'] ?>
                     ],
                     backgroundColor: [
-                        '#48bb78', // Xanh lá (Giỏi)
-                        '#4299e1', // Xanh dương (Khá)
-                        '#ecc94b', // Vàng (TB)
-                        '#f56565'  // Đỏ (Yếu)
+                        '#48bb78', '#4299e1', '#ecc94b', '#f56565'
                     ],
                     borderWidth: 1
                 }]
@@ -100,5 +108,6 @@ $totalPending = getDB()->query("
             }
         });
     </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

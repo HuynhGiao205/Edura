@@ -19,12 +19,12 @@ class CauHoiRepository {
         return $stmt->fetch() ?: null;
     }
 
-    // 3. Hàm tạo mới (Cập nhật đầy đủ các trường)
+    // 3. Hàm tạo mới (Cập nhật đầy đủ các trường bao gồm duration)
     public function taoMoi(array $data): int {
         $stmt = getDB()->prepare("
             INSERT INTO questions 
-            (content, type, options, correct_answer, rubric, difficulty, topic, deadline, attachment, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (content, type, options, correct_answer, rubric, difficulty, topic, deadline, duration, attachment, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $data['content'], 
@@ -35,6 +35,7 @@ class CauHoiRepository {
             $data['difficulty'] ?? 1, 
             $data['topic'] ?? null,
             $data['deadline'] ?? null, 
+            $data['duration'] ?? null, // Thêm duration
             $data['attachment'] ?? null,
             $data['created_by']
         ]);
@@ -45,7 +46,7 @@ class CauHoiRepository {
     public function capNhat(int $id, array $data): void {
         $stmt = getDB()->prepare("
             UPDATE questions 
-            SET content = ?, type = ?, topic = ?, difficulty = ?, rubric = ?, deadline = ?, attachment = ?
+            SET content = ?, type = ?, topic = ?, difficulty = ?, rubric = ?, deadline = ?, duration = ?, attachment = ?
             WHERE id = ?
         ");
         $stmt->execute([
@@ -55,6 +56,7 @@ class CauHoiRepository {
             $data['difficulty'], 
             $data['rubric'], 
             $data['deadline'],
+            $data['duration'] ?? null, // Thêm duration
             $data['attachment'], 
             $id
         ]);

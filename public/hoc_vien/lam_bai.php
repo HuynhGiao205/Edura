@@ -30,7 +30,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Vui lòng nhập câu trả lời!';
     } else {
         $submissionId = $nopRepo->taoMoi(Auth::user()['id'], $questionId, $answer);
-        // Chuyển hướng sang trang kết quả kèm theo cờ tự động chấm điểm
         header("Location: ket_qua.php?id=" . $submissionId . "&auto_grade=1");
         exit;
     }
@@ -44,19 +43,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <style>
-        /* CSS chống bôi đen copy đề bài */
-        .no-select {
-            -webkit-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
+        .no-select { -webkit-user-select: none; user-select: none; }
+        #timer-box { font-size: 24px; font-weight: 800; padding: 10px 20px; border-radius: 50px; background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .timer-warning { color: #dc3545; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.5; } }
     </style>
 </head>
 <body class="bg-light">
 
     <!-- THANH CẢNH BÁO CHẾ ĐỘ THI -->
-    <div class="bg-danger text-white text-center py-2 fw-bold shadow-sm sticky-top">
-        <i class="fas fa-exclamation-triangle"></i> CHẾ ĐỘ THI ĐANG BẬT: Nghiêm cấm chuyển tab, sử dụng công cụ AI hoặc tài liệu bên ngoài.
+    <div class="bg-danger text-white text-center py-2 fw-bold shadow-sm sticky-top d-flex justify-content-center align-items-center gap-4">
+        <span><i class="fas fa-exclamation-triangle"></i> CHẾ ĐỘ THI ĐANG BẬT</span>
+        <?php if (!empty($question['duration'])): ?>
+            <span id="timer-box" class="text-dark">
+                <i class="far fa-clock"></i> <span id="timer-display">--:--</span>
+            </span>
+        <?php endif; ?>
     </div>
 
     <div class="container mt-4 mb-5">
@@ -68,7 +70,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="card-body p-4">
                         <h3 class="mb-4 text-primary fw-bold">Phòng thi trực tuyến</h3>
                         
-                        <!-- KHUNG ĐỀ BÀI (KHÓA COPY & CHUỘT PHẢI) -->
                         <div class="alert alert-primary bg-opacity-10 border-primary border-start border-4 no-select" oncopy="return false;" oncut="return false;" oncontextmenu="return false;">
                             <strong>Đề bài (Chủ đề: <?= htmlspecialchars($question['topic']) ?>):</strong><br><br>
                             <div class="fs-5"><?= nl2br(htmlspecialchars($question['content'])) ?></div>
@@ -95,7 +96,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div class="alert alert-danger fw-bold"><?= $message ?></div>
                         <?php endif; ?>
 
-                        <!-- Nếu quá hạn thì ẩn form -->
                         <?php if (!empty($question['deadline']) && strtotime($question['deadline']) < time()): ?>
                             <div class="alert alert-danger text-center fw-bold py-4">
                                 ⛔ Đã quá hạn nộp bài. Hệ thống đã đóng bài kiểm tra này.
@@ -104,10 +104,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <form method="POST" id="quizForm">
                                 <div class="mb-3">
                                     <label class="form-label fw-bold">Câu trả lời của bạn:</label>
-                                    <textarea name="answer" class="form-control" rows="12" placeholder="Nhập nội dung bài làm tại đây..." required><?= htmlspecialchars($_POST['answer'] ?? '') ?></textarea>
+                                    <textarea name="answer" id="answer-input" class="form-control" rows="12" placeholder="Nhập nội dung bài làm tại đây..." required><?= htmlspecialchars($_POST['answer'] ?? '') ?></textarea>
                                     <small class="text-muted mt-1 d-block">Lưu ý: Hệ thống AI sẽ tự động chấm điểm ngay sau khi bạn nộp bài.</small>
                                 </div>
-                                <button type="submit" class="btn btn-success w-100 fw-bold py-3 fs-5" onclick="return confirm('Bạn có chắc chắn muốn nộp bài? Hệ thống sẽ không thể hoàn tác sau khi nộp.');">
+                                <button type="submit" class="btn btn-success w-100 fw-bold py-3 fs-5" onclick="return confirm('Bạn có chắc chắn muốn nộp bài?');">
                                     <i class="fas fa-paper-plane"></i> Nộp bài và Chấm điểm
                                 </button>
                             </form>
@@ -118,8 +118,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 
-    <!-- SCRIPT CHỐNG GIAN LẬN -->
+    <!-- SCRIPT CHỐNG GIAN LẬN & ĐẾM NGƯỢC THỜI GIAN -->
     <script>
+        let isSubmitting = false;
+
         // 1. Ngăn chặn phím tắt Copy / In / Lưu
         document.addEventListener('keydown', function(e) {
             if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'p' || e.key === 's')) {
@@ -128,28 +130,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         });
 
-        // 2. Phát hiện chuyển tab (Hủy bài ngay lập tức)
-        let isSubmitting = false;
+        // 2. Bắt sự kiện nộp bài
+        const quizForm = document.getElementById('quizForm');
+        if (quizForm) {
+            quizForm.addEventListener('submit', function() {
+                isSubmitting = true; 
+            });
+        }
 
+        // 3. Phát hiện chuyển tab
         document.addEventListener("visibilitychange", function() {
             if (document.visibilityState === "hidden" && !isSubmitting) {
                 isSubmitting = true;
-                
                 alert("CẢNH BÁO: Bạn đã rời khỏi màn hình thi! Bài thi của bạn sẽ bị HỦY NGAY LẬP TỨC VÀ NHẬN 0 ĐIỂM.");
-                
-                let form = document.createElement("form");
-                form.method = "POST";
-                
-                let input = document.createElement("input");
-                input.type = "hidden";
-                input.name = "answer";
-                input.value = "[BÀI THI BỊ HỦY DO HỌC VIÊN RỜI KHỎI MÀN HÌNH THI]";
-                
-                form.appendChild(input);
-                document.body.appendChild(form);
-                form.submit();
+                autoSubmitViolation();
             }
         });
+
+        function autoSubmitViolation() {
+            let form = document.createElement("form");
+            form.method = "POST";
+            let input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "answer";
+            input.value = "[BÀI THI BỊ HỦY DO HỌC VIÊN RỜI KHỎI MÀN HÌNH THI]";
+            form.appendChild(input);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        // 4. ĐẾM NGƯỢC THỜI GIAN LÀM BÀI
+        <?php if (!empty($question['duration'])): ?>
+            let timeLeft = <?= (int)$question['duration'] * 60 ?>; // Đổi phút sang giây
+            const timerDisplay = document.getElementById('timer-display');
+            const timerBox = document.getElementById('timer-box');
+
+            const countdown = setInterval(function() {
+                if (isSubmitting) {
+                    clearInterval(countdown);
+                    return;
+                }
+
+                let minutes = Math.floor(timeLeft / 60);
+                let seconds = timeLeft % 60;
+                
+                timerDisplay.textContent = 
+                    (minutes < 10 ? "0" : "") + minutes + ":" + 
+                    (seconds < 10 ? "0" : "") + seconds;
+
+                // Đổi màu đỏ khi còn dưới 1 phút
+                if (timeLeft <= 60) {
+                    timerBox.classList.add('timer-warning');
+                }
+
+                // HẾT GIỜ TỰ ĐỘNG THU BÀI
+                if (timeLeft <= 0) {
+                    clearInterval(countdown);
+                    isSubmitting = true;
+                    alert("ĐÃ HẾT THỜI GIAN LÀM BÀI! Hệ thống sẽ tự động thu bài của bạn.");
+                    
+                    // Tự động nộp bài với nội dung hiện tại
+                    document.getElementById('quizForm').submit();
+                }
+                
+                timeLeft--;
+            }, 1000);
+        <?php endif; ?>
     </script>
 </body>
 </html>

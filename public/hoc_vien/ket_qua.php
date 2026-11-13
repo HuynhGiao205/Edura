@@ -38,6 +38,7 @@ function e($val) { return htmlspecialchars((string)($val ?? ''), ENT_QUOTES | EN
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kết quả bài làm - AI Assessment</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <style>
         body { background: #f4f7fb; font-family: 'Segoe UI', sans-serif; }
         .main-container { max-width: 900px; }
@@ -121,7 +122,7 @@ function e($val) { return htmlspecialchars((string)($val ?? ''), ENT_QUOTES | EN
             <div class="card-header bg-dark text-white fw-bold p-3">💬 Trợ lý ảo AI - Hỏi đáp về bài làm</div>
             <div class="card-body p-4">
                 <div id="chat-box" class="chat-box mb-3">
-                    <div class="text-muted fst-italic">Xin chào! Bạn có thể hỏi tôi về kết quả đánh giá. (VD: "Tại sao em nhận được điểm số này?")</div>
+                    <!-- Lịch sử chat sẽ được tải tự động vào đây -->
                 </div>
                 <form id="chat-form" class="d-flex gap-2">
                     <input type="hidden" id="submission_id" value="<?= (int)$data['id'] ?>">
@@ -212,21 +213,17 @@ async function chamDiemAI(id) {
 // TỰ ĐỘNG CHẤM ĐIỂM KHI NỘP BÀI
 document.addEventListener("DOMContentLoaded", function() {
     const urlParams = new URLSearchParams(window.location.search);
-    // Nếu có tham số auto_grade=1 và trang chưa có điểm
     if (urlParams.has('auto_grade') && urlParams.get('auto_grade') === '1') {
         const btnCham = document.getElementById('btn-cham-diem');
         if (btnCham) {
-            // Xóa tham số auto_grade trên URL để tránh bị lặp lại khi F5
             const newUrl = window.location.pathname + '?id=' + urlParams.get('id');
             window.history.replaceState({}, '', newUrl);
-            
-            // Gọi hàm chấm điểm tự động
             chamDiemAI(<?= (int)$data['id'] ?>);
         }
     }
 });
 
-// Chatbot AI
+// Chatbot AI & Tải lịch sử chat
 const chatForm = document.getElementById('chat-form');
 if (chatForm) {
     const chatBox = document.getElementById('chat-box');
@@ -243,6 +240,26 @@ if (chatForm) {
         return div;
     }
 
+    // Hàm tải lịch sử chat
+    async function loadChatHistory() {
+        try {
+            const res = await fetch(`../api/lay_lich_su_chat.php?submission_id=${submissionId}`);
+            const data = await res.json();
+            if (data.success && data.history.length > 0) {
+                chatBox.innerHTML = ''; 
+                data.history.forEach(msg => {
+                    addMessage(msg.message, msg.sender === 'user' ? 'chat-user' : 'chat-ai');
+                });
+            } else {
+                addMessage('Xin chào! Bạn có thể hỏi tôi về kết quả đánh giá.', 'chat-ai');
+            }
+        } catch (e) {
+            console.log("Lỗi tải lịch sử chat", e);
+        }
+    }
+    loadChatHistory(); // Gọi hàm tải lịch sử khi mở trang
+
+    // Xử lý gửi tin nhắn mới
     chatForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const question = chatInput.value.trim();
@@ -289,7 +306,6 @@ if (editScoreForm) {
         try {
             const res = await callAPI('../api/sua_diem.php', formData);
             if (res.success) {
-                // Tự động tải lại trang hiện tại (ket_qua) để thấy điểm mới
                 window.location.href = window.location.pathname + '?id=<?= $submissionId ?>&t=' + new Date().getTime();
             } else {
                 alert('Lỗi: ' + res.error);

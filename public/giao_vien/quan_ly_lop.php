@@ -30,53 +30,64 @@ $classes = getDB()->query("
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Quản lý Lớp học</title>
+    <title>Quản lý Lớp học - Edura AI</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f3f6f9; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; margin: 0; padding: 0; }
+        .wrapper { display: flex; width: 100%; min-height: calc(100vh - 64px); }
+        .main-content { width: 100%; padding: 40px; overflow-x: auto; }
+    </style>
 </head>
-<body class="bg-light">
-    <div class="container mt-5 mb-5">
-        <a href="../trang_chu.php" class="text-decoration-none mb-3 d-inline-block">← Về Trang chủ</a>
-        
-        <?php if ($message): ?><div class="alert alert-success"><?= $message ?></div><?php endif; ?>
+<body>
 
-        <div class="row">
-            <div class="col-md-4">
-                <div class="card shadow-sm border-0 p-4">
-                    <h4 class="mb-3">Tạo Lớp học mới</h4>
-                    <form method="POST">
-                        <div class="mb-3">
-                            <input type="text" name="class_name" class="form-control" placeholder="Tên lớp (VD: CNTT-K20A)" required>
-                        </div>
-                        <button type="submit" class="btn btn-primary w-100">Tạo lớp</button>
-                    </form>
+    <?php require __DIR__ . '/../../src/Navbar.php'; ?>
+
+    <div class="wrapper">
+        <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
+        
+        <div class="main-content">
+            <?php if ($message): ?><div class="alert alert-success"><?= $message ?></div><?php endif; ?>
+
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="card shadow-sm border-0 p-4">
+                        <h4 class="mb-3">Tạo Lớp học mới</h4>
+                        <form method="POST">
+                            <div class="mb-3">
+                                <input type="text" name="class_name" class="form-control" placeholder="Tên lớp (VD: CNTT-K20A)" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100 fw-bold">Tạo lớp</button>
+                        </form>
+                    </div>
                 </div>
-            </div>
-            
-            <div class="col-md-8">
-                <div class="card shadow-sm border-0 p-4">
-                    <h4 class="mb-3">Danh sách Lớp học</h4>
-                    <table class="table table-hover">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Tên Lớp</th>
-                                <th>Giáo viên phụ trách</th>
-                                <th>Sĩ số</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($classes as $c): ?>
+                
+                <div class="col-md-8">
+                    <div class="card shadow-sm border-0 p-4">
+                        <h4 class="mb-3">Danh sách Lớp học</h4>
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
                                 <tr>
-                                    <td class="fw-bold text-primary"><?= htmlspecialchars($c['class_name']) ?></td>
-                                    <td><?= htmlspecialchars($c['teacher_name']) ?></td>
-                                    <td><span class="badge bg-info text-dark"><?= $c['student_count'] ?> học viên</span></td>
+                                    <th>Tên Lớp</th>
+                                    <th>Giáo viên phụ trách</th>
+                                    <th>Sĩ số</th>
                                 </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($classes as $c): ?>
+                                    <tr>
+                                        <td class="fw-bold text-primary"><?= htmlspecialchars($c['class_name']) ?></td>
+                                        <td><?= htmlspecialchars($c['teacher_name']) ?></td>
+                                        <td><span class="badge bg-info text-dark"><?= $c['student_count'] ?> học viên</span></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
