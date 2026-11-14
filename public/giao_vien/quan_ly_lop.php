@@ -1,7 +1,6 @@
 <?php
 require __DIR__ . '/../../config/database.php';
 require __DIR__ . '/../../src/Auth.php';
-
 require_once 'SimpleXLSX.php';
 use Shuchkin\SimpleXLSX;
 
@@ -27,7 +26,6 @@ if ($user['role'] === 'admin' || empty($topics)) {
     $courses = $stmt->fetchAll();
 }
 
-// Hàm đọc file Word (dùng ZipArchive)
 function extractDocxTextForImport($filePath) {
     if (!class_exists('ZipArchive')) return false;
     $zip = new ZipArchive();
@@ -43,30 +41,18 @@ function extractDocxTextForImport($filePath) {
     return false;
 }
 
-// HÀM XỬ LÝ DÒNG: Tự động tìm MSSV, Tên, Ngày sinh VÀ LỚP (nếu có trong dòng)
 function processRow($row) {
     $mssv = ''; $fullname = ''; $ngay_sinh = ''; $class_name = '';
-    
     for ($i = 0; $i < count($row); $i++) {
         $val = trim((string)($row[$i] ?? ''));
-        
-        // Tìm MSSV (8-12 chữ số)
         if (preg_match('/^\d{8,12}$/', $val)) {
             $mssv = $val;
-            
-            // Tên thường nằm ngay sau MSSV (ghép 2 cột nếu bị tách)
             $fullname = trim((string)($row[$i+1] ?? '') . ' ' . (string)($row[$i+2] ?? ''));
-            
-            // Quét tiếp các cột phía sau để tìm Ngày sinh và Lớp
             for ($j = $i+1; $j < count($row); $j++) {
                 $testVal = trim((string)($row[$j] ?? ''));
-                
-                // Nếu là ngày tháng
                 if (preg_match('/\d{1,4}[\/\-]\d{1,2}[\/\-]\d{1,4}/', $testVal) || (is_numeric($testVal) && $testVal > 40000)) {
                     $ngay_sinh = $testVal;
                 }
-                
-                // Nếu là tên lớp (VD: 24CNTT1, 24CNTT2, K20A...)
                 if (preg_match('/^(K\d+|\d{2}[A-Za-z]+)/i', $testVal)) {
                     $class_name = $testVal;
                 }
@@ -80,85 +66,41 @@ function processRow($row) {
 // XỬ LÝ XEM TRƯỚC FILE
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'preview_file') {
     $selectedCourseId = (int)($_POST['course_id'] ?? 0);
+    
     if (isset($_FILES['excel_file']) && $_FILES['excel_file']['error'] === UPLOAD_ERR_OK) {
         $fileTmpPath = $_FILES['excel_file']['tmp_name'];
         $fileExtension = strtolower(pathinfo($_FILES['excel_file']['name'], PATHINFO_EXTENSION));
         
-        // 1. Dò tìm chữ "Lớp:" trong toàn bộ file (dành cho file không có cột Lớp)
-        $detectedClass = '';
-        
         if ($fileExtension === 'xlsx' || $fileExtension === 'xls') {
             if ($xlsx = SimpleXLSX::parse($fileTmpPath)) {
                 $rows = $xlsx->rows();
-                // Quét tìm chữ "Lớp:" ở bất kỳ đâu
-                for ($i = 0; $i < count($rows); $i++) {
-                    foreach ($rows[$i] as $cell) {
-                        if (stripos((string)($cell ?? ''), 'Lớp:') !== false) {
-                            $parts = explode(':', (string)($cell ?? ''));
-                            $detectedClass = trim(end($parts));
-                            break 2;
-                        }
-                    }
-                }
-                
-                // Đọc dữ liệu sinh viên
                 foreach ($rows as $row) {
                     list($mssv, $fullname, $ngay_sinh, $class_name) = processRow($row);
                     if ($mssv && $fullname) {
-                        // Nếu dòng đó không có tên lớp, dùng tên lớp tìm được ở trên
-                        $finalClass = !empty($class_name) ? $class_name : $detectedClass;
-                        $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $finalClass];
+                        $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $class_name];
                     }
                 }
             }
         } else if ($fileExtension === 'csv') {
             if (($handle = fopen($fileTmpPath, "r")) !== FALSE) {
-                $lines = [];
                 while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-                    $lines[] = $data;
+                    list($mssv, $fullname, $ngay_sinh, $class_name) = processRow($data);
+                    if ($mssv && $fullname) {
+                        $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $class_name];
+                    }
                 }
                 fclose($handle);
-                
-                // Quét tìm chữ "Lớp:"
-                foreach ($lines as $row) {
-                    foreach ($row as $cell) {
-                        if (stripos((string)($cell ?? ''), 'Lớp:') !== false) {
-                            $parts = explode(':', (string)($cell ?? ''));
-                            $detectedClass = trim(end($parts));
-                            break 2;
-                        }
-                    }
-                }
-                
-                foreach ($lines as $row) {
-                    list($mssv, $fullname, $ngay_sinh, $class_name) = processRow($row);
-                    if ($mssv && $fullname) {
-                        $finalClass = !empty($class_name) ? $class_name : $detectedClass;
-                        $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $finalClass];
-                    }
-                }
             }
         } else if ($fileExtension === 'docx') {
             $text = extractDocxTextForImport($fileTmpPath);
             if ($text) {
                 $lines = explode("\r\n", $text);
-                
-                // Quét tìm chữ "Lớp:"
-                foreach ($lines as $line) {
-                    if (stripos($line, 'Lớp:') !== false) {
-                        $parts = explode(':', $line);
-                        $detectedClass = trim(end($parts));
-                        break;
-                    }
-                }
-                
                 foreach ($lines as $line) {
                     $parts = explode(" | ", $line);
                     if (count($parts) >= 3) {
                         list($mssv, $fullname, $ngay_sinh, $class_name) = processRow($parts);
                         if ($mssv && $fullname) {
-                            $finalClass = !empty($class_name) ? $class_name : $detectedClass;
-                            $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $finalClass];
+                            $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $class_name];
                         }
                     }
                 }
@@ -170,45 +112,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // XỬ LÝ XEM TRƯỚC VĂN BẢN
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'preview_text') {
     $selectedCourseId = (int)($_POST['course_id'] ?? 0);
-    $detectedClass = trim($_POST['class_name_text'] ?? '');
     $lines = explode("\n", $_POST['student_list'] ?? '');
     foreach ($lines as $line) {
         $line = trim($line); if (empty($line)) continue;
         $parts = preg_split('/[,\t]+/', $line);
         list($mssv, $fullname, $ngay_sinh, $class_name) = processRow($parts);
         if ($mssv && $fullname) {
-            $finalClass = !empty($class_name) ? $class_name : $detectedClass;
-            $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $finalClass];
+            $previewData[] = ['mssv' => $mssv, 'fullname' => $fullname, 'ngay_sinh' => $ngay_sinh, 'class_name' => $class_name];
         }
     }
 }
 
-// HÀM THÊM SINH VIÊN VÀ LỚP (Đã tích hợp gán teacher_id)
+// HÀM LƯU SINH VIÊN (GỘP VÀO 1 LỚP DUY NHẤT THEO HỌC PHẦN)
 function saveStudent($mssv, $fullname, $ngay_sinh, $class_name, $course_code, $course_name, $password, $teacher_id = null) {
     if (empty($mssv) || empty($fullname)) return false;
     try {
-        $finalClassName = !empty($class_name) ? $class_name : 'Chưa xác định';
-        
-        $checkClass = getDB()->prepare("SELECT id, teacher_id FROM classes WHERE class_name = ? AND course_code = ?");
-        $checkClass->execute([$finalClassName, $course_code]);
+        $checkClass = getDB()->prepare("SELECT id FROM classes WHERE course_code = ? LIMIT 1");
+        $checkClass->execute([$course_code]);
         $classRow = $checkClass->fetch();
         
         if ($classRow) {
             $classId = $classRow['id'];
-            // Nếu lớp đã tồn tại nhưng chưa có giáo viên phụ trách, cập nhật luôn
-            if ($teacher_id && empty($classRow['teacher_id'])) {
-                getDB()->prepare("UPDATE classes SET teacher_id = ? WHERE id = ?")->execute([$teacher_id, $classId]);
-            }
         } else {
-            // Thêm lớp mới kèm theo teacher_id
+            $finalClassName = !empty($class_name) ? $class_name : 'Lớp ' . $course_code;
             $insertClass = getDB()->prepare("INSERT INTO classes (class_name, course_code, topic, teacher_id) VALUES (?, ?, ?, ?)");
             $insertClass->execute([$finalClassName, $course_code, $course_name, $teacher_id]);
             $classId = getDB()->lastInsertId();
         }
 
-        $dateObj = DateTime::createFromFormat('Y-m-d H:i:s', (string)$ngay_sinh) 
-            ?: DateTime::createFromFormat('d/m/Y', (string)$ngay_sinh) 
-            ?: DateTime::createFromFormat('Y-m-d', (string)$ngay_sinh);
+        $dateObj = DateTime::createFromFormat('d/m/Y', (string)$ngay_sinh) ?: DateTime::createFromFormat('Y-m-d', (string)$ngay_sinh);
         $ngay_sinh_sql = $dateObj ? $dateObj->format('Y-m-d') : null;
         
         $check = getDB()->prepare("SELECT id FROM users WHERE username = ?");
@@ -240,7 +172,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $students = json_decode($_POST['students_data'] ?? '[]', true);
             $successCount = 0; $failCount = 0;
             
-            // Lấy ID giáo viên đang thao tác để gán cho lớp
             $currentTeacherId = $user['id'];
             
             foreach ($students as $s) {
@@ -250,26 +181,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     $failCount++;
                 }
             }
-            $message = "Đã xử lý thành công $successCount sinh viên. Thất bại: $failCount.";
+            $message = "Đã xử lý thành công $successCount sinh viên vào Lớp Học Phần. Thất bại: $failCount.";
         }
     }
 }
 
-// LẤY DANH SÁCH LỚP ĐÃ MỞ
+// LẤY DANH SÁCH LỚP ĐÃ MỞ (ĐẾM TỔNG SĨ SỐ CHUẨN XÁC)
 if ($user['role'] === 'admin' || empty($topics)) {
     $classes = getDB()->query("
-        SELECT c.*, u.full_name AS teacher_name,
-        (SELECT COUNT(*) FROM users WHERE class_id = c.id) AS student_count
-        FROM classes c LEFT JOIN users u ON u.id = c.teacher_id
-        ORDER BY c.id DESC
+        SELECT 
+            c.course_code, 
+            c.topic, 
+            MAX(u.full_name) AS teacher_name,
+            (SELECT COUNT(*) FROM users u2 JOIN classes c2 ON u2.class_id = c2.id WHERE c2.course_code = c.course_code) AS student_count
+        FROM classes c 
+        LEFT JOIN users u ON u.id = c.teacher_id
+        GROUP BY c.course_code, c.topic
+        ORDER BY c.course_code ASC
     ")->fetchAll();
 } else {
     $inQuery = implode(',', array_fill(0, count($topics), '?'));
     $stmt = getDB()->prepare("
-        SELECT c.*, u.full_name AS teacher_name,
-        (SELECT COUNT(*) FROM users WHERE class_id = c.id) AS student_count
-        FROM classes c LEFT JOIN users u ON u.id = c.teacher_id
-        WHERE c.topic IN ($inQuery) ORDER BY c.id DESC
+        SELECT 
+            c.course_code, 
+            c.topic, 
+            MAX(u.full_name) AS teacher_name,
+            (SELECT COUNT(*) FROM users u2 JOIN classes c2 ON u2.class_id = c2.id WHERE c2.course_code = c.course_code) AS student_count
+        FROM classes c 
+        LEFT JOIN users u ON u.id = c.teacher_id
+        WHERE c.topic IN ($inQuery) 
+        GROUP BY c.course_code, c.topic
+        ORDER BY c.course_code ASC
     ");
     $stmt->execute($topics);
     $classes = $stmt->fetchAll();
@@ -296,7 +238,7 @@ if ($user['role'] === 'admin' || empty($topics)) {
         <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
         
         <div class="main-content">
-            <?php if ($message): ?><div class="alert alert-success fw-bold"><?= $message ?></div><?php endif; ?>
+            <?php if ($message): ?><div class="alert alert-info fw-bold"><?= $message ?></div><?php endif; ?>
 
             <div class="row">
                 <div class="col-md-5">
@@ -331,7 +273,7 @@ if ($user['role'] === 'admin' || empty($topics)) {
                                         <input type="hidden" name="action" value="preview_file">
                                         <input type="hidden" name="course_id" id="previewCourseIdFile" value="<?= $selectedCourseId ?>">
                                         <input type="file" name="excel_file" class="form-control form-control-sm mb-2" accept=".xlsx, .xls, .csv, .docx" required>
-                                        <small class="text-muted d-block mb-2">Hệ thống sẽ tự tìm chữ "Lớp" (VD: 24CNTT1, 24CNTT2...) trong file.</small>
+                                        <small class="text-muted d-block mb-2">Hệ thống sẽ tự động gộp tất cả sinh viên vào chung 1 lớp của Học Phần này.</small>
                                         <button type="submit" class="btn btn-secondary btn-sm w-100" onclick="document.getElementById('previewCourseIdFile').value = document.getElementById('courseSelect').value;">
                                             <i class="fas fa-eye"></i> Xem Trước File
                                         </button>
@@ -381,47 +323,21 @@ if ($user['role'] === 'admin' || empty($topics)) {
                     </div>
                 </div>
                 
-                <?php if (!empty($previewData)): ?>
-                <div class="col-md-7 mb-4">
-                    <div class="card shadow-sm border-0 p-4">
-                        <h4 class="mb-3 text-primary"><i class="fas fa-list"></i> Danh sách xem trước (<?= count($previewData) ?>)</h4>
-                        <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
-                            <table class="table table-bordered table-striped table-hover">
-                                <thead class="table-dark sticky-top">
-                                    <tr><th>STT</th><th>MSSV</th><th>Họ và Tên</th><th>Ngày sinh</th><th>Lớp</th></tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach ($previewData as $index => $p): ?>
-                                        <tr>
-                                            <td><?= $index + 1 ?></td>
-                                            <td class="fw-bold"><?= htmlspecialchars($p['mssv'] ?? '') ?></td>
-                                            <td><?= htmlspecialchars($p['fullname'] ?? '') ?></td>
-                                            <td><?= htmlspecialchars($p['ngay_sinh'] ?? '') ?></td>
-                                            <td><span class="badge bg-info text-dark"><?= htmlspecialchars($p['class_name'] ?? 'N/A') ?></span></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-                <?php else: ?>
                 <div class="col-md-7">
                     <div class="card shadow-sm border-0 p-4">
                         <h4 class="mb-3">Danh sách Lớp đã mở</h4>
                         <table class="table table-hover align-middle">
                             <thead class="table-light">
-                                <tr><th>Mã HP</th><th>Môn Học</th><th>Lớp</th><th>Giáo viên</th><th>Sĩ số</th></tr>
+                                <tr><th>Mã HP</th><th>Môn Học</th><th>Giáo viên</th><th>Sĩ số</th></tr>
                             </thead>
                             <tbody>
                                 <?php if (empty($classes)): ?>
-                                    <tr><td colspan="5" class="text-center text-muted">Chưa có lớp học phần nào.</td></tr>
+                                    <tr><td colspan="4" class="text-center text-muted">Chưa có lớp học phần nào.</td></tr>
                                 <?php else: ?>
                                     <?php foreach ($classes as $c): ?>
                                         <tr>
                                             <td class="fw-bold text-danger"><?= htmlspecialchars($c['course_code'] ?? 'N/A') ?></td>
                                             <td><span class="badge bg-info text-dark"><?= htmlspecialchars($c['topic'] ?? 'N/A') ?></span></td>
-                                            <td class="fw-bold text-primary"><?= htmlspecialchars($c['class_name'] ?? 'N/A') ?></td>
                                             <td><?= htmlspecialchars($c['teacher_name'] ?? 'Chưa phân công') ?></td>
                                             <td><span class="badge bg-secondary"><?= $c['student_count'] ?> SV</span></td>
                                         </tr>
@@ -431,7 +347,6 @@ if ($user['role'] === 'admin' || empty($topics)) {
                         </table>
                     </div>
                 </div>
-                <?php endif; ?>
             </div>
         </div>
     </div>
