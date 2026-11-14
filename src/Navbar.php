@@ -1,21 +1,204 @@
 <?php
-$currentUser = Auth::user();
+// Nếu file Navbar được gọi ở nơi chưa có biến $user, ta tự động lấy từ Auth
+if (!class_exists('Auth')) {
+    require_once __DIR__ . '/Auth.php';
+}
+if (!isset($user)) {
+    $user = Auth::user();
+}
+
+// Lấy chữ cái đầu tiên của tên để làm Avatar
+$firstLetter = mb_substr($user['full_name'] ?? 'U', 0, 1, 'UTF-8');
+$roleName = ($user['role'] === 'teacher') ? 'TEACHER' : (($user['role'] === 'admin') ? 'ADMIN' : 'STUDENT');
+
+// SỬA LỖI TẠI ĐÂY: Chỉ lùi 1 cấp (../) là tới thư mục public
+$isSubDir = (strpos($_SERVER['PHP_SELF'], 'giao_vien') !== false || strpos($_SERVER['PHP_SELF'], 'hoc_vien') !== false);
+
+$logoutPath = $isSubDir ? '../dang_xuat.php' : 'dang_xuat.php';
+$homePath = $isSubDir ? '../index.php' : 'index.php';
 ?>
-<nav class="navbar navbar-expand-lg navbar-dark shadow-sm sticky-top" style="background: linear-gradient(135deg, #4e54c8, #8f94fb); height: 60px;">
-    <div class="container-fluid px-4">
-        <span class="navbar-brand mb-0 h1"></span> <!-- Để trống cho cân đối -->
+<!-- Nhúng Font chữ chuẩn SaaS -->
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+    /* ====================================================
+       BỘ CSS TOÀN CỤC (Áp dụng cho mọi trang gọi Navbar này)
+       ==================================================== */
+    body {
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
+        background-color: #f4f7f6 !important;
+        color: #1e293b;
+    }
+    
+    /* Cấu trúc Layout chuẩn (Sửa lỗi trắng trang) */
+    .wrapper { 
+        display: flex; 
+        width: 100%; 
+        min-height: calc(100vh - 64px); 
+    }
+    .main-content { 
+        flex: 1; /* Quan trọng: Giúp nội dung chiếm toàn bộ khoảng trống còn lại */
+        padding: 30px 40px; 
+        overflow-x: auto; 
+    }
+    
+    /* Làm đẹp thẻ Card */
+    .card {
+        border: none !important;
+        border-radius: 16px !important;
+        box-shadow: 0 5px 20px rgba(0,0,0,0.04) !important;
+        transition: all 0.3s ease;
+    }
+    
+    /* Làm đẹp Bảng (Table) */
+    .table {
+        margin-bottom: 0;
+    }
+    .table thead th {
+        background-color: #f8fafc !important;
+        color: #64748b !important;
+        font-weight: 700 !important;
+        text-transform: uppercase;
+        font-size: 0.8rem;
+        letter-spacing: 0.5px;
+        border-bottom: 2px solid #e2e8f0 !important;
+    }
+    .table-hover tbody tr:hover {
+        background-color: #f8fafc !important;
+        transform: scale(1.002);
+        transition: all 0.2s;
+    }
+    
+    /* Làm đẹp Nút bấm (Button) */
+    .btn-primary {
+        background: linear-gradient(135deg, #4e54c8, #8f94fb) !important;
+        border: none !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        padding: 8px 20px !important;
+        box-shadow: 0 4px 10px rgba(78, 84, 200, 0.2);
+    }
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 15px rgba(78, 84, 200, 0.3);
+    }
+
+    /* ====================================================
+       CSS RIÊNG CHO NAVBAR
+       ==================================================== */
+    .navbar-custom {
+        background: linear-gradient(135deg, #4e54c8, #8f94fb);
+        padding: 12px 24px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        z-index: 1030;
+        height: 64px;
+    }
+    
+    .navbar-brand-custom {
+        color: #fff !important;
+        font-weight: 800;
+        font-size: 1.4rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        letter-spacing: 0.5px;
+    }
+    
+    .user-profile {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        color: #fff;
+    }
+    
+    .user-info {
+        text-align: right;
+        line-height: 1.2;
+    }
+    
+    .user-name {
+        font-weight: 700;
+        font-size: 0.95rem;
+    }
+    
+    .user-role {
+        font-size: 0.75rem;
+        opacity: 0.8;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    
+    .avatar-circle {
+        width: 40px;
+        height: 40px;
+        background-color: #fff;
+        color: #4e54c8;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 1.2rem;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    
+    .btn-logout {
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.5);
+        border-radius: 30px;
+        padding: 6px 18px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.3s ease;
+        text-decoration: none;
+    }
+    
+    .btn-logout:hover {
+        background-color: #fff;
+        color: #4e54c8;
+        border-color: #fff;
+    }
+</style>
+
+<!-- Thanh Navbar -->
+<nav class="navbar navbar-expand-lg navbar-custom sticky-top">
+    <div class="container-fluid">
+        <!-- Logo / Brand (Đã sửa đường dẫn) -->
+        <a class="navbar-brand navbar-brand-custom" href="<?= $homePath ?>">
+            <i class="fas fa-graduation-cap fa-lg"></i> EDURA AI
+        </a>
         
-        <div class="d-flex align-items-center ms-auto">
-            <div class="text-white me-4 d-none d-md-block text-end">
-                <div class="fw-bold lh-1" style="font-size: 15px;"><?= htmlspecialchars($currentUser['full_name']) ?></div>
-                <small class="text-white-50" style="font-size: 12px;"><?= strtoupper($currentUser['role']) ?></small>
+        <!-- Nút Toggle cho Mobile -->
+        <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <span class="navbar-toggler-icon" style="filter: invert(1);"></span>
+        </button>
+
+        <!-- Thông tin User & Đăng xuất -->
+        <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+            <div class="user-profile mt-3 mt-lg-0">
+                
+                <!-- Tên và Role -->
+                <div class="user-info d-none d-sm-block">
+                    <div class="user-name"><?= htmlspecialchars($user['full_name'] ?? 'Người dùng') ?></div>
+                    <div class="user-role"><?= $roleName ?></div>
+                </div>
+                
+                <!-- Avatar -->
+                <div class="avatar-circle">
+                    <?= mb_strtoupper($firstLetter) ?>
+                </div>
+
+                <!-- Nút Đăng xuất (Đã sửa đường dẫn) -->
+                <div class="ms-2 ms-lg-4">
+                    <a href="<?= $logoutPath ?>" class="btn-logout">
+                        <i class="fas fa-sign-out-alt"></i> <span class="d-none d-md-inline">Đăng xuất</span>
+                    </a>
+                </div>
+                
             </div>
-            
-            <div class="avatar me-3"><?= strtoupper(substr($currentUser['full_name'], 0, 1)) ?></div>
-            
-            <a href="/Edura/public/dang_xuat.php" class="btn btn-outline-light btn-sm rounded-pill px-3">
-                <i class="fas fa-sign-out-alt me-1"></i> Đăng xuất
-            </a>
         </div>
     </div>
 </nav>

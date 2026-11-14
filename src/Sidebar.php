@@ -14,6 +14,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
     <!-- Menu chức năng -->
     <ul class="nav nav-pills flex-column mb-auto">
         <?php if ($role === 'admin'): ?>
+            <!-- MENU DÀNH RIÊNG CHO ADMIN -->
             <li class="nav-item mb-2">
                 <a href="/Edura/public/admin/quan_ly_giang_vien.php" class="nav-link text-dark <?= $currentPage === 'quan_ly_giang_vien.php' ? 'active' : '' ?>">
                     <i class="fas fa-chalkboard-teacher me-2"></i> Quản lý Giảng viên
@@ -24,7 +25,9 @@ $currentPage = basename($_SERVER['PHP_SELF']);
                     <i class="fas fa-user-graduate me-2"></i> Quản lý Học viên
                 </a>
             </li>
+            
         <?php elseif ($role === 'teacher'): ?>
+            <!-- MENU DÀNH RIÊNG CHO GIÁO VIÊN -->
             <li class="nav-item mb-2">
                 <a href="/Edura/public/giao_vien/danh_sach_cau_hoi.php" class="nav-link text-dark <?= $currentPage === 'danh_sach_cau_hoi.php' ? 'active' : '' ?>">
                     <i class="fas fa-book-open me-2"></i> Quản lý Câu hỏi
@@ -55,7 +58,9 @@ $currentPage = basename($_SERVER['PHP_SELF']);
                     <i class="fas fa-database me-2"></i> Kho tài liệu 
                 </a>
             </li>
+            
         <?php else: ?>
+            <!-- MENU DÀNH RIÊNG CHO HỌC VIÊN -->
             <li class="nav-item mb-2">
                 <a href="/Edura/public/hoc_vien/danh_sach_bai_kiem_tra.php" class="nav-link text-dark <?= $currentPage === 'danh_sach_bai_kiem_tra.php' ? 'active' : '' ?>">
                     <i class="fas fa-pen-alt me-2"></i> Phòng thi trực tuyến
@@ -71,7 +76,8 @@ $currentPage = basename($_SERVER['PHP_SELF']);
 </div>
 
 <style>
-    .nav-pills .nav-link { font-weight: 500; color: #475569; }
+    .nav-pills .nav-link { font-weight: 500; color: #475569; transition: all 0.2s; }
     .nav-pills .nav-link:hover { background-color: #f1f5f9; }
     .nav-pills .nav-link.active { background-color: #e0e7ff; color: #4338ca !important; font-weight: 600; }
+    .sidebar { box-shadow: 2px 0 10px rgba(0,0,0,0.02); z-index: 100; }
 </style>
