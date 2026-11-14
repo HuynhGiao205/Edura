@@ -1,93 +1,93 @@
 <?php
-// Bật hiển thị lỗi để dễ debug
-ini_set('display_errors', 0);
-error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 
-require __DIR__ . '/../../config/database.php';
-require __DIR__ . '/../../src/Auth.php';
-require __DIR__ . '/../../src/AIService.php';
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/AIService.php';
 
-header('Content-Type: application/json; charset=utf-8');
-Auth::require();
+class DanhGiaAgent {
+    private $aiService;
 
-try {
-    if (ob_get_length()) ob_clean();
-    
-    $submissionId = (int)($_POST['submission_id'] ?? 0);
-    $question = trim($_POST['question'] ?? '');
-
-    if ($submissionId <= 0 || empty($question)) {
-        throw new Exception('Dữ liệu không hợp lệ (thiếu ID hoặc câu hỏi).');
+    public function __construct() {
+        $this->aiService = new AIService();
     }
 
-    // 1. Lấy thông tin bài làm, nhận xét và CHỦ ĐỀ
-    $stmt = getDB()->prepare("
-        SELECT s.answer_text, q.content AS question_content, q.topic, e.feedback, e.score, e.competency_level
-        FROM submissions s
-        JOIN questions q ON q.id = s.question_id
-        LEFT JOIN evaluations e ON e.submission_id = s.id
-        WHERE s.id = ?
-    ");
-    $stmt->execute([$submissionId]);
-    $data = $stmt->fetch();
+    /**
+     * Tool 1: Tự động lấy tài liệu tham khảo từ kho RAG dựa vào Chủ đề (Topic)
+     */
+    private function tool_layTaiLieuThamKhao($topic) {
+        if (empty($topic)) return "Không có chủ đề cụ thể.";
+        
+        try {
+            $db = getDB();
+            $stmt =$db->prepare("SELECT title, content FROM learning_materials WHERE topic = ? AND source_type = 'document' LIMIT 2");
+            $stmt->execute([$topic]);
+            $materials =$stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    if (!$data) {
-        throw new Exception('Không tìm thấy bài nộp này trong hệ thống.');
-    }
-    if ($data['score'] === null) {
-        throw new Exception('Bài làm chưa được AI chấm điểm, không thể hỏi đáp.');
-    }
+            if (empty($materials)) {
+                return "Không tìm thấy tài liệu tham khảo nào cho chủ đề: " . $topic;
+            }
 
-    // 2. LẤY TÀI LIỆU THAM KHẢO TỪ KHO RAG (Để Chatbot đọc)
-    $materials = '';
-    if (!empty($data['topic'])) {
-        $stmtMat = getDB()->prepare("
-            SELECT title, content 
-            FROM learning_materials 
-            WHERE topic = ? AND source_type = 'document' 
-            LIMIT 1
-        ");
-        $stmtMat->execute([$data['topic']]);
-        $rowMat = $stmtMat->fetch();
-        if ($rowMat) {
-            $materials = "TÀI LIỆU THAM KHẢO MÔN HỌC:\n" . mb_substr($rowMat['content'], 0, 3000); // Lấy 3000 ký tự đầu
+            $text = "--- TÀI LIỆU THAM KHẢO CHO CHỦ ĐỀ: $topic ---\n";
+            foreach ($materials as$m) {
+                $text .= "Tên tài liệu: " . $m['title'] . "\n";
+                // Cắt ngắn bớt nội dung nếu quá dài để tối ưu token
+                $text .= mb_substr($m['content'], 0, 1500) . "\n\n";
+            }
+            return $text;
+        } catch (Exception $e) {
+            return "Lỗi khi truy xuất tài liệu: " . $e->getMessage();
         }
     }
 
-    // 3. Tạo prompt cho AI
-    $ai = new AIService();
-    
-    $systemPrompt = "Bạn là một trợ lý giáo vụ thân thiện. Hãy đọc kỹ thông tin bài làm, nhận xét của giáo viên AI, VÀ TÀI LIỆU THAM KHẢO (nếu có) bên dưới. "
-                  . "Khi học viên hỏi, hãy giải thích rõ dựa trên điểm mạnh/yếu trong bài làm và TÀI LIỆU. "
-                  . "Trả lời ngắn gọn, khích lệ tinh thần học viên.";
-    
-    $userPrompt = "--- THÔNG TIN BÀI LÀM ---\n"
-                . "Đề bài: {$data['question_content']}\n"
-                . "Bài làm của học viên: {$data['answer_text']}\n"
-                . "Điểm số: {$data['score']}/10 (Xếp loại: {$data['competency_level']})\n"
-                . "Nhận xét của AI: {$data['feedback']}\n\n";
+    /**
+     * Thực hiện quá trình đánh giá (Agentic RAG Flow)
+     */
+    public function evaluate($questionContent,$topic, $rubric,$studentAnswer) {
+        // Bước 1: Agent tự động gọi Tool lấy tài liệu tham khảo
+        $referenceMaterials = $this->tool_layTaiLieuThamKhao($topic);
 
-    if (!empty($materials)) {
-        $userPrompt .= "--- TÀI LIỆU THAM KHẢO ---\n" . $materials . "\n\n";
+        // Bước 2: Xây dựng System Prompt định hướng cho Agent AI
+        $systemPrompt = "Bạn là một trợ lý giáo vụ thông minh và khách quan. " .
+                        "Nhiệm vụ của bạn là đánh giá bài làm của học viên dựa trên Đề bài, Tiêu chí chấm điểm (Rubric) và Tài liệu tham khảo môn học. " .
+                        "Hãy trả về kết quả DUY NHẤT dưới dạng JSON thuần túy (không kèm markdown như ```json ... ```) với các trường sau:\n" .
+                        "- score: float (Điểm số từ 0 đến 10, chính xác đến 1 chữ số thập phân)\n" .
+                        "- competency_level: string (Xếp loại năng lực: 'Yếu', 'Trung bình', 'Khá', 'Giỏi', 'Xuất sắc')\n" .
+                        "- feedback: string (Nhận xét chi tiết: điểm mạnh, điểm yếu, và những phần còn thiếu so với Rubric và Tài liệu)";
+
+        // Bước 3: Xây dựng User Prompt chứa toàn bộữ liệu đầu vào
+        $userPrompt = "--- ĐỀ BÀI ---\n" . $questionContent . "\n\n" .
+                      "--- CHỦ ĐỀ ---\n" . $topic . "\n\n" .
+                      "--- TIÊU CHÍ CHẤM ĐIỂM (RUBRIC) ---\n" . (empty($rubric) ? "Chấm điểm linh hoạt dựa trên độ chính xác." : $rubric) . "\n\n" .
+                      "--- TÀI LIỆU THAM KHẢO (RAG) ---\n" . $referenceMaterials . "\n\n" .
+                      "--- BÀI LÀM CỦA HỌC VIÊN ---\n" . $studentAnswer . "\n\n" .
+                      "Hãy tiến hành chấm điểm và trả về JSON theo đúng định dạng yêu cầu.";
+
+        try {
+            // Bước 4: Gọi AIService để giao tiếp với mô hình AI
+            $jsonResponse =$this->aiService->chat($systemPrompt,$userPrompt, 0.2, true);
+
+            // Làm sạch chuỗi JSON phòng trường hợp mô hình trả về có kèm ký tự lạ
+            $jsonResponse = trim($jsonResponse);$jsonResponse = preg_replace('/^```json\s*/i', '', $jsonResponse);
+            $jsonResponse = preg_replace('/^```\s*/i', '', $jsonResponse);$jsonResponse = preg_replace('/\s*```$/', '', $jsonResponse);
+
+            $data = json_decode($jsonResponse, true);
+
+            if (!$data || !isset($data['score'], $data['competency_level'], $data['feedback'])) {
+                throw new Exception("Định dạng JSON trả về từ AI không hợp lệ.");
+            }
+
+            return [
+                'score' => (float)$data['score'],
+                'competency_level' => $data['competency_level'],
+                'feedback' => $data['feedback']
+            ];
+
+        } catch (Exception $e) {
+            // Fallback nếu có lỗi phân tích JSON
+            return [
+                'score' => 5.0,
+                'competency_level' => 'Trung bình',
+                'feedback' => 'Hệ thống AI gặp sự cố khi phân tích kết quả, điểm tạm tính. Lỗi: ' . $e->getMessage()
+            ];
+        }
     }
-
-    $userPrompt .= "--- CÂU HỎI CỦA HỌC VIÊN ---\n" . $question;
-
-    // 4. Gọi AI (Truyền tham số false để trả về chat text)
-    $answer = $ai->chat($systemPrompt, $userPrompt, 0.5, false);
-
-    echo json_encode([
-        'success' => true,
-        'answer' => $answer
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
-
-} catch (Throwable $e) {
-    if (ob_get_length()) ob_clean();
-    http_response_code(500);
-    echo json_encode([
-        'success' => false, 
-        'error' => $e->getMessage()
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
 }

@@ -32,7 +32,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
             </li>
             <li class="nav-item mb-2">
                 <a href="/Edura/public/giao_vien/quan_ly_bai_nop.php" class="nav-link text-dark <?= $currentPage === 'quan_ly_bai_nop.php' ? 'active' : '' ?>">
-                    <i class="fas fa-robot me-2"></i> Chấm điểm AI
+                    <i class="fas fa-robot me-2"></i> Chấm điểm 
                 </a>
             </li>
             <li class="nav-item mb-2">
@@ -52,7 +52,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
             </li>
             <li class="nav-item mb-2">
                 <a href="/Edura/public/giao_vien/quan_ly_tai_lieu.php" class="nav-link text-dark <?= $currentPage === 'quan_ly_tai_lieu.php' ? 'active' : '' ?>">
-                    <i class="fas fa-database me-2"></i> Tài liệu RAG
+                    <i class="fas fa-database me-2"></i> Kho tài liệu 
                 </a>
             </li>
         <?php else: ?>

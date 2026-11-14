@@ -8,12 +8,21 @@ if (!in_array(Auth::user()['role'], ['teacher', 'admin'])) {
 }
 
 $user = Auth::user();
-$teacherDept = $user['department'] ?? '';
-$topics = array_filter(array_map('trim', explode(',', $teacherDept)));
+$message = '';
 
-// LẤY DANH SÁCH BÀI NỘP THEO CHUYÊN MÔN
-if ($user['role'] === 'admin' || empty($topics)) {
-    // Admin hoặc Giáo viên chưa cập nhật chuyên môn -> Lấy tất cả
+// ==========================================
+// 1. LẤY BỘ MÔN CỦA GIẢNG VIÊN ĐỂ PHÂN QUYỀN
+// ==========================================
+$stmtUser = getDB()->prepare("SELECT department FROM users WHERE id = ?");
+$stmtUser->execute([$user['id']]);
+$teacherDept = trim((string)$stmtUser->fetchColumn());
+$topics = array_filter(array_map('trim', preg_split('/[,;]/', $teacherDept)));
+
+// ==========================================
+// 2. LẤY DANH SÁCH BÀI NỘP (LỌC THEO CHUYÊN MÔN)
+// ==========================================
+if ($user['role'] === 'admin') {
+    // Admin: Xem tất cả bài nộp
     $submissions = getDB()->query("
         SELECT s.*, q.content AS question_content, q.topic, u.full_name AS student_name, 
                (SELECT score FROM evaluations WHERE submission_id = s.id ORDER BY id DESC LIMIT 1) AS score
@@ -22,8 +31,8 @@ if ($user['role'] === 'admin' || empty($topics)) {
         JOIN users u ON u.id = s.user_id
         ORDER BY s.id DESC
     ")->fetchAll();
-} else {
-    // Giáo viên có chuyên môn -> Chỉ lấy bài nộp môn mình dạy
+} elseif (!empty($topics)) {
+    // Giáo viên có chuyên môn: Chỉ lấy bài nộp thuộc môn mình dạy
     $inQuery = implode(',', array_fill(0, count($topics), '?'));
     $stmt = getDB()->prepare("
         SELECT s.*, q.content AS question_content, q.topic, u.full_name AS student_name, 
@@ -36,6 +45,9 @@ if ($user['role'] === 'admin' || empty($topics)) {
     ");
     $stmt->execute($topics);
     $submissions = $stmt->fetchAll();
+} else {
+    // Giáo viên chưa cấu hình chuyên môn: Không hiển thị bài nào
+    $submissions = [];
 }
 ?>
 <!DOCTYPE html>
@@ -61,12 +73,21 @@ if ($user['role'] === 'admin' || empty($topics)) {
         <div class="main-content">
             <div class="card shadow-sm border-0">
                 <div class="card-body p-4">
+                    
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <h3 class="m-0 fw-bold">Danh sách bài nộp</h3>
-                        <button id="btn-cham-hang-loat" class="btn btn-warning fw-bold" onclick="chamHangLoat()">
+                        <button id="btn-cham-hang-loat" class="btn btn-warning fw-bold" onclick="chamHangLoat()" <?= empty($topics) && $user['role'] !== 'admin' ? 'disabled' : '' ?>>
                             <i class="fas fa-bolt"></i> Chấm tất cả bài chưa có điểm
                         </button>
                     </div>
+
+                    <!-- Cảnh báo nếu chưa cài đặt chuyên môn -->
+                    <?php if ($user['role'] !== 'admin' && empty($topics)): ?>
+                        <div class="alert alert-danger fw-bold">
+                            <i class="fas fa-exclamation-triangle"></i> Tài khoản của bạn chưa được cấu hình Bộ môn / Chuyên môn. 
+                            Vui lòng liên hệ Admin để cập nhật, nếu không bạn sẽ không thể xem hoặc chấm điểm.
+                        </div>
+                    <?php endif; ?>
                     
                     <div class="table-responsive">
                         <table class="table table-hover align-middle">
@@ -81,22 +102,28 @@ if ($user['role'] === 'admin' || empty($topics)) {
                             </thead>
                             <tbody>
                                 <?php if (empty($submissions)): ?>
-                                    <tr><td colspan="5" class="text-center py-4">Chưa có học viên nào nộp bài thuộc chuyên môn của bạn.</td></tr>
+                                    <tr>
+                                        <td colspan="5" class="text-center py-4 text-muted">
+                                            <?= empty($topics) && $user['role'] !== 'admin' ? 'Vui lòng cập nhật chuyên môn để xem bài nộp.' : 'Chưa có học viên nào nộp bài thuộc chuyên môn của bạn.' ?>
+                                        </td>
+                                    </tr>
                                 <?php else: ?>
                                     <?php foreach ($submissions as $s): ?>
                                         <tr>
-                                            <td>#<?= $s['id'] ?></td>
-                                            <td class="fw-bold"><?= htmlspecialchars($s['student_name']) ?></td>
-                                            <td><?= htmlspecialchars($s['topic']) ?></td>
+                                            <td class="fw-bold text-secondary">#<?= $s['id'] ?></td>
+                                            <td class="fw-bold"><?= htmlspecialchars($s['student_name'] ?? 'N/A') ?></td>
+                                            <td><?= htmlspecialchars($s['topic'] ?? 'N/A') ?></td>
                                             <td>
                                                 <?php if ($s['score'] !== null): ?>
-                                                    <span class="badge bg-success fs-6"><?= $s['score'] ?>/10</span>
+                                                    <span class="badge bg-success fs-6"><?= htmlspecialchars($s['score']) ?>/10</span>
                                                 <?php else: ?>
                                                     <span class="badge bg-secondary">Chưa chấm</span>
                                                 <?php endif; ?>
                                             </td>
                                             <td>
-                                                <a href="../hoc_vien/ket_qua.php?id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-primary">Xem chi tiết</a>
+                                                <a href="../hoc_vien/ket_qua.php?id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-primary">
+                                                    <i class="fas fa-eye"></i> Xem chi tiết
+                                                </a>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -127,12 +154,12 @@ if ($user['role'] === 'admin' || empty($topics)) {
                 } else {
                     alert("Lỗi: " + result.error);
                     btn.disabled = false;
-                    btn.innerHTML = "⚡ Chấm tất cả";
+                    btn.innerHTML = `<i class="fas fa-bolt"></i> Chấm tất cả bài chưa có điểm`;
                 }
             } catch (error) {
                 alert("Lỗi kết nối đến server!");
                 btn.disabled = false;
-                btn.innerHTML = "⚡ Chấm tất cả";
+                btn.innerHTML = `<i class="fas fa-bolt"></i> Chấm tất cả bài chưa có điểm`;
             }
         }
     </script>

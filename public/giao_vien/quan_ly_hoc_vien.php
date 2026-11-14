@@ -21,17 +21,21 @@ $topics = array_filter(array_map('trim', preg_split('/[,;]/', $teacherDept)));
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_class') {
     $studentId = (int)$_POST['student_id'];
     $newClassId = !empty($_POST['new_class_id']) ? (int)$_POST['new_class_id'] : null;
-    $stmt = getDB()->prepare("UPDATE users SET class_id = ? WHERE id = ? AND role = 'student'");
-    $stmt->execute([$newClassId, $studentId]);
-    header('Location: quan_ly_hoc_vien.php?filter=' . ($_GET['filter'] ?? 'all'));
-    exit;
+    
+    if ($studentId > 0) {
+        $stmt = getDB()->prepare("UPDATE users SET class_id = ? WHERE id = ? AND role = 'student'");
+        $stmt->execute([$newClassId, $studentId]);
+        
+        header('Location: quan_ly_hoc_vien.php?filter=' . urlencode($filter) . '&msg=updated');
+        exit;
+    }
 }
 
 // XỬ LÝ MỞ KHÓA / KHÓA
 if (isset($_GET['toggle_id'])) {
     $stmt = getDB()->prepare("UPDATE users SET status = IF(status='active', 'locked', 'active') WHERE id = ? AND role = 'student'");
     $stmt->execute([(int)$_GET['toggle_id']]);
-    header('Location: quan_ly_hoc_vien.php?filter=' . ($_GET['filter'] ?? 'all'));
+    header('Location: quan_ly_hoc_vien.php?filter=' . urlencode($filter));
     exit;
 }
 
@@ -44,6 +48,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $stmt->execute($ids);
         $message = "Đã khóa thành công " . count($ids) . " học viên.";
     }
+}
+
+if (isset($_GET['msg']) && $_GET['msg'] === 'updated') {
+    $message = "Đã cập nhật lớp cho học viên thành công!";
 }
 
 // LẤY DANH SÁCH HỌC VIÊN
@@ -79,7 +87,6 @@ if ($user['role'] === 'admin' || empty($topics)) {
 $groupedStudents = [];
 foreach ($studentsRaw as $s) {
     if (!empty($s['course_code'])) {
-        // Tiêu đề nhóm: Mã HP: 31221010 - An toàn thông tin
         $groupName = "Mã HP: {$s['course_code']} - {$s['topic']}";
     } else {
         $groupName = 'Chưa phân lớp';
@@ -99,6 +106,7 @@ foreach ($studentsRaw as $s) {
         .wrapper { display: flex; width: 100%; min-height: calc(100vh - 64px); }
         .main-content { width: 100%; padding: 40px; overflow-x: auto; }
         .accordion-button:not(.collapsed) { background-color: #e7f1ff; color: #0c63e4; }
+        .table td { vertical-align: middle; }
     </style>
 </head>
 <body>
@@ -109,12 +117,12 @@ foreach ($studentsRaw as $s) {
         <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
         
         <div class="main-content">
-            <?php if ($message): ?><div class="alert alert-info fw-bold"><?= $message ?></div><?php endif; ?>
+            <?php if ($message): ?><div class="alert alert-success fw-bold shadow-sm"><?= $message ?></div><?php endif; ?>
 
             <div class="card shadow-sm border-0">
                 <div class="card-body p-4">
                     <div class="d-flex justify-content-between align-items-center mb-4">
-                        <h4 class="card-title m-0">Danh sách Học viên</h4>
+                        <h4 class="card-title m-0 fw-bold text-primary">Danh sách Học viên</h4>
                         <div class="d-flex gap-2">
                             <form method="GET" class="d-flex align-items-center">
                                 <label class="me-2 fw-bold">Lọc:</label>
@@ -130,74 +138,78 @@ foreach ($studentsRaw as $s) {
                         </div>
                     </div>
                     
+                    <!-- Form Khóa Hàng Loạt -->
                     <form method="POST" id="bulkForm">
                         <input type="hidden" name="action" value="bulk_lock">
-                        <div class="accordion" id="accordionClasses">
-                            <?php $index = 0; foreach ($groupedStudents as $groupName => $students): $index++; ?>
-                                <div class="accordion-item mb-2 border rounded">
-                                    <h2 class="accordion-header">
-                                        <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#collapse<?= $index ?>">
-                                            <i class="fas fa-users me-2 text-primary"></i> <?= htmlspecialchars($groupName) ?> 
-                                            <span class="badge bg-primary ms-2 rounded-pill"><?= count($students) ?></span>
-                                        </button>
-                                    </h2>
-                                    <div id="collapse<?= $index ?>" class="accordion-collapse collapse" data-bs-parent="#accordionClasses">
-                                        <div class="accordion-body p-0">
-                                            <table class="table table-hover align-middle mb-0">
-                                                <thead class="table-light">
+                    </form>
+
+                    <div class="accordion" id="accordionClasses">
+                        <?php $index = 0; foreach ($groupedStudents as $groupName => $students): $index++; ?>
+                            <div class="accordion-item mb-2 border rounded">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#collapse<?= $index ?>">
+                                        <i class="fas fa-users me-2 text-primary"></i> <?= htmlspecialchars($groupName) ?> 
+                                        <span class="badge bg-primary ms-2 rounded-pill"><?= count($students) ?></span>
+                                    </button>
+                                </h2>
+                                <div id="collapse<?= $index ?>" class="accordion-collapse collapse" data-bs-parent="#accordionClasses">
+                                    <div class="accordion-body p-0">
+                                        <table class="table table-hover mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th style="width: 40px;"><input class="form-check-input select-all-group" type="checkbox"></th>
+                                                    <th>MSSV</th>
+                                                    <th>Họ và Tên</th>
+                                                    <th style="width: 250px;">Lớp</th>
+                                                    <th>Trạng thái</th>
+                                                    <th>Hành động</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <?php foreach ($students as $s): ?>
                                                     <tr>
-                                                        <th style="width: 40px;"><input class="form-check-input select-all-group" type="checkbox"></th>
-                                                        <th>MSSV</th>
-                                                        <th>Họ và Tên</th>
-                                                        <th>Lớp</th>
-                                                        <th>Trạng thái</th>
-                                                        <th>Hành động</th>
+                                                        <td><input form="bulkForm" class="form-check-input student-checkbox" type="checkbox" name="selected_ids[]" value="<?= $s['id'] ?>"></td>
+                                                        <td class="fw-bold text-primary"><?= htmlspecialchars($s['mssv'] ?? $s['username']) ?></td>
+                                                        <td><?= htmlspecialchars($s['full_name']) ?></td>
+                                                        <td>
+                                                            <!-- Form Cập nhật lớp -->
+                                                            <form method="POST" class="d-flex gap-1">
+                                                                <input type="hidden" name="action" value="update_class">
+                                                                <input type="hidden" name="student_id" value="<?= $s['id'] ?>">
+                                                                <select name="new_class_id" class="form-select form-select-sm">
+                                                                    <option value="">-- Chọn Lớp --</option>
+                                                                    <?php foreach ($classesList as $c): ?>
+                                                                        <!-- Đã bỏ (course_code) ở đây -->
+                                                                        <option value="<?= $c['id'] ?>" <?= $s['class_id'] == $c['id'] ? 'selected' : '' ?>>
+                                                                            <?= htmlspecialchars($c['class_name'] ?? 'N/A') ?>
+                                                                        </option>
+                                                                    <?php endforeach; ?>
+                                                                </select>
+                                                                <button type="submit" class="btn btn-sm btn-outline-primary fw-bold px-3">Lưu</button>
+                                                            </form>
+                                                        </td>
+                                                        <td>
+                                                            <?php if (($s['status'] ?? 'active') === 'active'): ?>
+                                                                <span class="badge bg-success">Hoạt động</span>
+                                                            <?php else: ?>
+                                                                <span class="badge bg-secondary">Đã khóa</span>
+                                                            <?php endif; ?>
+                                                        </td>
+                                                        <td>
+                                                            <?php $isLocked = ($s['status'] ?? 'active') === 'locked'; ?>
+                                                            <a href="?toggle_id=<?= $s['id'] ?>&filter=<?= $filter ?>" class="btn btn-sm <?= $isLocked ? 'btn-outline-success' : 'btn-outline-danger' ?>" onclick="return confirm('Khóa/Mở khóa tài khoản này?');">
+                                                               <?= $isLocked ? 'Mở khóa' : 'Khóa' ?>
+                                                            </a>
+                                                        </td>
                                                     </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <?php foreach ($students as $s): ?>
-                                                        <tr>
-                                                            <td><input class="form-check-input student-checkbox" type="checkbox" name="selected_ids[]" value="<?= $s['id'] ?>"></td>
-                                                            <td class="fw-bold text-primary"><?= htmlspecialchars($s['mssv'] ?? $s['username']) ?></td>
-                                                            <td><?= htmlspecialchars($s['full_name']) ?></td>
-                                                            <td>
-                                                                <form method="POST" class="d-flex gap-1" style="max-width: 200px;">
-                                                                    <input type="hidden" name="action" value="update_class">
-                                                                    <input type="hidden" name="student_id" value="<?= $s['id'] ?>">
-                                                                    <select name="new_class_id" class="form-select form-select-sm">
-                                                                        <option value="">-- Chọn Lớp --</option>
-                                                                        <?php foreach ($classesList as $c): ?>
-                                                                            <option value="<?= $c['id'] ?>" <?= $s['class_id'] == $c['id'] ? 'selected' : '' ?>>
-                                                                                <?= htmlspecialchars($c['class_name'] ?? 'N/A') ?>
-                                                                            </option>
-                                                                        <?php endforeach; ?>
-                                                                    </select>
-                                                                    <button type="submit" class="btn btn-sm btn-outline-primary">Lưu</button>
-                                                                </form>
-                                                            </td>
-                                                            <td>
-                                                                <?php if (($s['status'] ?? 'active') === 'active'): ?>
-                                                                    <span class="badge bg-success">Hoạt động</span>
-                                                                <?php else: ?>
-                                                                    <span class="badge bg-secondary">Đã khóa</span>
-                                                                <?php endif; ?>
-                                                            </td>
-                                                            <td>
-                                                                <?php $isLocked = ($s['status'] ?? 'active') === 'locked'; ?>
-                                                                <a href="?toggle_id=<?= $s['id'] ?>&filter=<?= $filter ?>" class="btn btn-sm <?= $isLocked ? 'btn-outline-success' : 'btn-outline-danger' ?>" onclick="return confirm('Khóa/Mở khóa tài khoản này?');">
-                                                                   <?= $isLocked ? 'Mở khóa' : 'Khóa' ?>
-                                                                </a>
-                                                            </td>
-                                                        </tr>
-                                                    <?php endforeach; ?>
-                                                </tbody>
-                                            </table>
-                                        </div>
+                                                <?php endforeach; ?>
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
-                            <?php endforeach; ?>
-                        </div>
-                    </form>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </div>
         </div>
