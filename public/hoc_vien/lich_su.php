@@ -68,11 +68,39 @@ $history = $repo->layCuaHocVien(Auth::user()['id']);
                                             </td>
                                             <td><?= date('d/m/Y H:i', strtotime($h['submitted_at'])) ?></td>
                                             <td>
-                                                <?php if (isset($h['score']) && $h['score'] !== null): ?>
-                                                    <span class="badge bg-success">Đã chấm: <?= $h['score'] ?>/10</span>
-                                                <?php else: ?>
-                                                    <span class="badge bg-warning text-dark">Chờ chấm điểm</span>
-                                                <?php endif; ?>
+                                                <?php if (
+    !empty($h['answer_text']) &&
+    strpos($h['answer_text'], 'BÀI THI BỊ HỦY') !== false
+): ?>
+
+    <span class="badge bg-danger">
+        <i class="fas fa-ban me-1"></i>
+        Đã hủy
+    </span>
+
+<?php elseif (
+    isset($h['score']) &&
+    $h['score'] !== null &&
+    (int)($h['is_published'] ?? 0) === 1
+): ?>
+
+    <span class="badge bg-success">
+        Đã công bố: <?= htmlspecialchars($h['score']) ?>/10
+    </span>
+
+<?php elseif (isset($h['score']) && $h['score'] !== null): ?>
+
+    <span class="badge bg-info text-dark">
+        Đang chờ công bố
+    </span>
+
+<?php else: ?>
+
+    <span class="badge bg-warning text-dark">
+        Chờ chấm điểm
+    </span>
+
+<?php endif; ?>
                                             </td>
                                             <td>
                                                 <a href="ket_qua.php?id=<?= $h['id'] ?>" class="btn btn-sm btn-outline-primary">Xem chi tiết</a>

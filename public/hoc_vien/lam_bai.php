@@ -30,8 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Vui lòng nhập câu trả lời!';
     } else {
         $submissionId = $nopRepo->taoMoi(Auth::user()['id'], $questionId, $answer);
-        header("Location: ket_qua.php?id=" . $submissionId . "&auto_grade=1");
-        exit;
+
+header("Location: danh_sach_bai_kiem_tra.php?submitted=1");
+exit;
     }
 }
 ?>
@@ -105,10 +106,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <div class="mb-3">
                                     <label class="form-label fw-bold">Câu trả lời của bạn:</label>
                                     <textarea name="answer" id="answer-input" class="form-control" rows="12" placeholder="Nhập nội dung bài làm tại đây..." required><?= htmlspecialchars($_POST['answer'] ?? '') ?></textarea>
-                                    <small class="text-muted mt-1 d-block">Lưu ý: Hệ thống AI sẽ tự động chấm điểm ngay sau khi bạn nộp bài.</small>
+                                    <small class="text-muted mt-1 d-block">
+    Sau khi nộp bài, giảng viên sẽ xem xét và đánh giá kết quả. Bạn có thể xem điểm sau khi kết quả được công bố.
+</small>
                                 </div>
                                 <button type="submit" class="btn btn-success w-100 fw-bold py-3 fs-5" onclick="return confirm('Bạn có chắc chắn muốn nộp bài?');">
-                                    <i class="fas fa-paper-plane"></i> Nộp bài và Chấm điểm
+                                    <i class="fas fa-paper-plane"></i> Nộp bài
                                 </button>
                             </form>
                         <?php endif; ?>

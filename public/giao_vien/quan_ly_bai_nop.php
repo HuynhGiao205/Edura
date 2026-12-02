@@ -14,6 +14,7 @@ if (Auth::user()['role'] !== 'teacher') {
 }
 
 $user = Auth::user();
+$csrfToken = Auth::csrfToken();
 $message = $_GET['msg'] ?? '';
 
 // ==========================================
@@ -23,6 +24,75 @@ $stmtUser = getDB()->prepare("SELECT department FROM users WHERE id = ?");
 $stmtUser->execute([$user['id']]);
 $teacherDept = trim((string)$stmtUser->fetchColumn());
 $topics = array_filter(array_map('trim', preg_split('/[,;]/', $teacherDept)));
+
+
+// ==========================================
+// 1.1. THỐNG KÊ KẾT QUẢ THEO BÀI KIỂM TRA
+// ==========================================
+$questions = [];
+
+if (!empty($topics)) {
+    $inQuery = implode(',', array_fill(0, count($topics), '?'));
+
+    $sqlQuestions = "
+        SELECT
+            q.id AS question_id,
+            q.content AS question_content,
+            q.topic,
+
+            SUM(
+                CASE
+                    WHEN s.id IS NOT NULL
+                    AND (
+                        s.answer_text IS NULL
+                        OR s.answer_text NOT LIKE '%BÀI THI BỊ HỦY%'
+                    )
+                    THEN 1 ELSE 0
+                END
+            ) AS total_valid,
+
+            SUM(
+                CASE
+                    WHEN e.score IS NOT NULL
+                    AND (
+                        s.answer_text IS NULL
+                        OR s.answer_text NOT LIKE '%BÀI THI BỊ HỦY%'
+                    )
+                    THEN 1 ELSE 0
+                END
+            ) AS total_graded,
+
+            SUM(
+                CASE
+                    WHEN e.score IS NOT NULL
+                    AND e.is_published = 0
+                    AND (
+                        s.answer_text IS NULL
+                        OR s.answer_text NOT LIKE '%BÀI THI BỊ HỦY%'
+                    )
+                    THEN 1 ELSE 0
+                END
+            ) AS total_unpublished
+
+        FROM questions q
+
+        LEFT JOIN submissions s
+            ON s.question_id = q.id
+
+        LEFT JOIN evaluations e
+            ON e.submission_id = s.id
+
+        WHERE q.topic IN ($inQuery)
+
+        GROUP BY q.id, q.content, q.topic
+
+        ORDER BY q.id DESC
+    ";
+
+    $stmtQuestions = getDB()->prepare($sqlQuestions);
+    $stmtQuestions->execute($topics);
+    $questions = $stmtQuestions->fetchAll(PDO::FETCH_ASSOC);
+}
 
 // ==========================================
 // 2. LẤY DANH SÁCH BÀI NỘP (LỌC THEO CHUYÊN MÔN)
@@ -177,6 +247,121 @@ if (!empty($topics)) {
                 </div>
             <?php endif; ?>
             
+
+<!-- ==========================================
+     CÔNG BỐ KẾT QUẢ THEO BÀI KIỂM TRA
+========================================== -->
+<div class="card shadow-sm border-0 rounded-4 mb-4">
+    <div class="card-body p-4">
+
+        <h5 class="fw-bold mb-3">
+            <i class="fas fa-bullhorn text-success me-2"></i>
+            Công bố kết quả theo bài kiểm tra
+        </h5>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Mã bài kiểm tra</th>
+                        <th>Chủ đề</th>
+                        <th>Tổng bài hợp lệ</th>
+                        <th>Đã chấm</th>
+                        <th>Chưa công bố</th>
+                        <th>Hành động</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    <?php if (empty($questions)): ?>
+
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">
+                                Chưa có bài kiểm tra nào.
+                            </td>
+                        </tr>
+
+                    <?php else: ?>
+
+                        <?php foreach ($questions as $q): ?>
+                            <?php
+                                $totalValid = (int)$q['total_valid'];
+                                $totalGraded = (int)$q['total_graded'];
+                                $totalUnpublished = (int)$q['total_unpublished'];
+
+                                $canPublish = (
+                                    $totalValid > 0 &&
+                                    $totalGraded === $totalValid &&
+                                    $totalUnpublished > 0
+                                );
+                            ?>
+
+                            <tr>
+                                <td class="fw-bold">
+                                    #<?= (int)$q['question_id'] ?>
+                                </td>
+
+                                <td>
+                                    <?= htmlspecialchars($q['topic']) ?>
+                                </td>
+
+                                <td><?= $totalValid ?></td>
+
+                                <td>
+                                    <span class="badge bg-success">
+                                        <?= $totalGraded ?>/<?= $totalValid ?>
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <span class="badge bg-warning text-dark">
+                                        <?= $totalUnpublished ?>
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <?php if ($canPublish): ?>
+
+                                        <button
+                                            type="button"
+                                            class="btn btn-success btn-sm fw-bold"
+                                            onclick="congBoHangLoat(<?= (int)$q['question_id'] ?>, <?= $totalUnpublished ?>)"
+                                        >
+                                            <i class="fas fa-bullhorn me-1"></i>
+                                            Công bố tất cả
+                                        </button>
+
+                                    <?php elseif ($totalValid === 0): ?>
+
+                                        <span class="text-muted small">
+                                            Chưa có bài hợp lệ
+                                        </span>
+
+                                    <?php elseif ($totalGraded < $totalValid): ?>
+
+                                        <span class="text-danger small">
+                                            Còn <?= $totalValid - $totalGraded ?> bài chưa chấm
+                                        </span>
+
+                                    <?php else: ?>
+
+                                        <span class="text-success small">
+                                            Đã công bố hết
+                                        </span>
+
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
             <div class="table-responsive">
                 <table class="table table-custom">
                     <thead>
@@ -246,6 +431,7 @@ if (!empty($topics)) {
     </div>
 
     <script>
+        const csrfToken = <?= json_encode($csrfToken) ?>;
         async function chamHangLoat() {
             if (!confirm("Hệ thống sẽ dùng AI để chấm tất cả bài nộp chưa có điểm thuộc chuyên môn của bạn. Bạn có chắc chắn muốn tiếp tục?")) return;
             
@@ -254,7 +440,12 @@ if (!empty($topics)) {
             btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> AI đang chấm, vui lòng đợi...`;
 
             try {
-                const response = await fetch('../api/cham_diem_hang_loat.php', { method: 'POST' });
+                const response = await fetch('../api/cham_diem_hang_loat.php', {
+    method: 'POST',
+    headers: {
+        'X-CSRF-Token': csrfToken
+    }
+});
                 const result = await response.json();
                 
                 if (result.success) {
@@ -271,6 +462,69 @@ if (!empty($topics)) {
                 btn.innerHTML = `<i class="fas fa-bolt me-2"></i> Chấm tất cả bài chưa có điểm`;
             }
         }
+
+// ==========================================
+// CÔNG BỐ KẾT QUẢ HÀNG LOẠT
+// ==========================================
+async function congBoHangLoat(questionId, totalUnpublished) {
+
+    const confirmed = confirm(
+        `Bạn có chắc chắn muốn công bố ${totalUnpublished} kết quả của bài kiểm tra #${questionId} không?`
+    );
+
+    if (!confirmed) return;
+
+    const buttons = document.querySelectorAll(
+        `button[onclick^="congBoHangLoat(${questionId},"]`
+    );
+
+    buttons.forEach(btn => {
+        btn.disabled = true;
+        btn.innerHTML = `
+            <span class="spinner-border spinner-border-sm me-1"></span>
+            Đang công bố...
+        `;
+    });
+
+    const formData = new URLSearchParams();
+    formData.append('question_id', questionId);
+
+    try {
+        const response = await fetch('../api/cong_bo_ket_qua.php', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-CSRF-Token': csrfToken
+            },
+            body: formData.toString()
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(
+                result.error || 'Không thể công bố kết quả.'
+            );
+        }
+
+        alert(result.message);
+
+        window.location.reload();
+
+    } catch (error) {
+
+        alert('Lỗi công bố kết quả: ' + error.message);
+
+        buttons.forEach(btn => {
+            btn.disabled = false;
+            btn.innerHTML = `
+                <i class="fas fa-bullhorn me-1"></i>
+                Công bố tất cả
+            `;
+        });
+    }
+}
+
     </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>

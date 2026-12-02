@@ -63,13 +63,25 @@ class DanhGiaAgent {
 
         try {
             // Bước 4: Gọi AIService để giao tiếp với mô hình AI
-            $jsonResponse =$this->aiService->chat($systemPrompt,$userPrompt, 0.2, true);
+            $jsonResponse = $this->aiService->chat(
+    $systemPrompt,
+    $userPrompt,
+    0.2,
+    true
+);
 
-            // Làm sạch chuỗi JSON phòng trường hợp mô hình trả về có kèm ký tự lạ
-            $jsonResponse = trim($jsonResponse);$jsonResponse = preg_replace('/^```json\s*/i', '', $jsonResponse);
-            $jsonResponse = preg_replace('/^```\s*/i', '', $jsonResponse);$jsonResponse = preg_replace('/\s*```$/', '', $jsonResponse);
+// AIService đã giải mã JSON thành array khi isJson = true
+if (is_array($jsonResponse)) {
+    $data = $jsonResponse;
+} else {
+    // Trường hợp AIService trả về chuỗi
+    $jsonResponse = trim($jsonResponse);
+    $jsonResponse = preg_replace('/^```json\s*/i', '', $jsonResponse);
+    $jsonResponse = preg_replace('/^```\s*/i', '', $jsonResponse);
+    $jsonResponse = preg_replace('/\s*```$/', '', $jsonResponse);
 
-            $data = json_decode($jsonResponse, true);
+    $data = json_decode($jsonResponse, true);
+}
 
             if (!$data || !isset($data['score'], $data['competency_level'], $data['feedback'])) {
                 throw new Exception("Định dạng JSON trả về từ AI không hợp lệ.");
@@ -81,13 +93,156 @@ class DanhGiaAgent {
                 'feedback' => $data['feedback']
             ];
 
-        } catch (Exception $e) {
-            // Fallback nếu có lỗi phân tích JSON
+                } catch (Exception $e) {
+            // Không tạo điểm giả khi AI gặp sự cố
+            throw new RuntimeException(
+                'Không thể hoàn thành đánh giá AI: ' . $e->getMessage(),
+                0,
+                $e
+            );
+        }
+    }
+        /**
+     * Chấm điểm tự động cho một bài nộp và lưu kết quả vào CSDL.
+     */
+    public function chamDiem($submissionId) {
+        $submissionId = (int)$submissionId;
+
+        if ($submissionId <= 0) {
+            throw new InvalidArgumentException("ID bài nộp không hợp lệ.");
+        }
+
+        $db = getDB();
+
+        // 1. Lấy bài làm và thông tin câu hỏi
+        $stmt = $db->prepare("
+            SELECT
+                s.id AS submission_id,
+                s.answer_text,
+                q.content AS question_content,
+                q.topic,
+                q.rubric
+            FROM submissions s
+            INNER JOIN questions q ON q.id = s.question_id
+            WHERE s.id = ?
+            LIMIT 1
+        ");
+
+        $stmt->execute([$submissionId]);
+        $submission = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$submission) {
+            throw new RuntimeException("Không tìm thấy bài nộp.");
+        }
+
+        if (trim((string)$submission['answer_text']) === '') {
+            throw new RuntimeException("Bài làm của học viên đang trống.");
+        }
+
+        // 2. Kiểm tra kết quả đánh giá đã tồn tại
+        $check = $db->prepare("
+            SELECT *
+            FROM evaluations
+            WHERE submission_id = ?
+            ORDER BY evaluated_at DESC, id DESC
+            LIMIT 1
+        ");
+
+        $check->execute([$submissionId]);
+        $existing = $check->fetch(PDO::FETCH_ASSOC);
+
+        // Không ghi đè điểm đã được giảng viên chỉnh sửa
+        if ($existing && (int)$existing['is_manual_edited'] === 1) {
             return [
-                'score' => 5.0,
-                'competency_level' => 'Trung bình',
-                'feedback' => 'Hệ thống AI gặp sự cố khi phân tích kết quả, điểm tạm tính. Lỗi: ' . $e->getMessage()
+                'submission_id' => $submissionId,
+                'score' => (float)$existing['score'],
+                'competency_level' => $existing['competency_level'],
+                'feedback' => $existing['feedback'],
+                'message' => 'Kết quả đã được giảng viên chỉnh sửa, không ghi đè.'
             ];
         }
+
+        // 3. Gọi AI đánh giá
+        $result = $this->evaluate(
+            $submission['question_content'],
+            $submission['topic'],
+            $submission['rubric'],
+            $submission['answer_text']
+        );
+
+        // Kiểm tra kết quả
+        if (
+            !isset($result['score'], $result['competency_level'], $result['feedback']) ||
+            !is_numeric($result['score'])
+        ) {
+            throw new RuntimeException("Kết quả AI không hợp lệ.");
+        }
+
+        $score = max(0, min(10, (float)$result['score']));
+        $competencyLevel = $result['competency_level'];
+        $feedback = $result['feedback'];
+
+        $rawResponse = json_encode(
+            [
+                'score' => $score,
+                'competency_level' => $competencyLevel,
+                'feedback' => $feedback
+            ],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+
+        if ($rawResponse === false) {
+            throw new RuntimeException("Không thể mã hóa kết quả AI.");
+        }
+
+        // 4. Cập nhật kết quả AI cũ hoặc tạo kết quả mới
+        if ($existing) {
+            $save = $db->prepare("
+                UPDATE evaluations
+                SET
+                    score = ?,
+                    feedback = ?,
+                    competency_level = ?,
+                    raw_ai_response = ?,
+                    evaluated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                  AND is_manual_edited = 0
+            ");
+
+            $save->execute([
+                $score,
+                $feedback,
+                $competencyLevel,
+                $rawResponse,
+                $existing['id']
+            ]);
+        } else {
+            $save = $db->prepare("
+                INSERT INTO evaluations (
+                    submission_id,
+                    score,
+                    feedback,
+                    competency_level,
+                    raw_ai_response,
+                    is_manual_edited
+                ) VALUES (?, ?, ?, ?, ?, 0)
+            ");
+
+            $save->execute([
+                $submissionId,
+                $score,
+                $feedback,
+                $competencyLevel,
+                $rawResponse
+            ]);
+        }
+
+        // 5. Trả kết quả
+        return [
+            'submission_id' => $submissionId,
+            'score' => $score,
+            'competency_level' => $competencyLevel,
+            'feedback' => $feedback
+        ];
     }
 }

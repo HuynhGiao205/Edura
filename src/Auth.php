@@ -4,6 +4,27 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 class Auth {
+        // Tạo hoặc lấy CSRF token cho phiên đăng nhập
+    public static function csrfToken(): string {
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+
+        return $_SESSION['csrf_token'];
+    }
+
+    // Kiểm tra CSRF token
+    public static function verifyCsrfToken(?string $token): bool {
+        if (
+            !is_string($token) ||
+            empty($_SESSION['csrf_token']) ||
+            $token === ''
+        ) {
+            return false;
+        }
+
+        return hash_equals($_SESSION['csrf_token'], $token);
+    }
     // Hàm tự động lấy đường dẫn gốc của dự án (giúp không bị lỗi khi đổi tên thư mục)
     private static function getBaseUrl(): string {
         $currentDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));

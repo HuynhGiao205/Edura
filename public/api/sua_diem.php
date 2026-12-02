@@ -43,7 +43,17 @@ try {
 
     Auth::require();
 
-    $user = Auth::user();
+$user = Auth::user();
+
+// Kiểm tra CSRF token
+$csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+
+if (!Auth::verifyCsrfToken($csrfToken)) {
+    traJSON(403, [
+        'success' => false,
+        'error' => 'Phiên yêu cầu không hợp lệ. Vui lòng tải lại trang.'
+    ]);
+}
 
     if (!in_array($user['role'] ?? '', ['teacher', 'admin'], true)) {
         traJSON(403, [
@@ -72,7 +82,17 @@ try {
     $newFeedback = trim(
         (string)($_POST['feedback'] ?? '')
     );
+$newCompetencyLevel = trim(
+    (string)($_POST['competency_level'] ?? '')
+);
 
+$allowedLevels = [
+    'Yếu',
+    'Trung bình',
+    'Khá',
+    'Giỏi',
+    'Xuất sắc'
+];
     if (
         $evalId <= 0 ||
         $scoreInput === null ||
@@ -96,29 +116,79 @@ try {
             'error' => 'Điểm phải nằm trong khoảng từ 0 đến 10.'
         ]);
     }
+    if (
+    $newCompetencyLevel !== '' &&
+    !in_array($newCompetencyLevel, $allowedLevels, true)
+) {
+    traJSON(400, [
+        'success' => false,
+        'error' => 'Mức năng lực không hợp lệ.'
+    ]);
+}
+// ==========================================
+// 4. KIỂM TRA KẾT QUẢ VÀ QUYỀN SỬA ĐIỂM
+// ==========================================
 
+$db = getDB();
 
-    // ==========================================
-    // 4. KIỂM TRA KẾT QUẢ ĐÁNH GIÁ
-    // ==========================================
+$check = $db->prepare("
+    SELECT
+        e.id,
+        e.is_published,
+        s.id AS submission_id,
+        q.topic
+    FROM evaluations e
+    INNER JOIN submissions s ON s.id = e.submission_id
+    INNER JOIN questions q ON q.id = s.question_id
+    WHERE e.id = ?
+    LIMIT 1
+");
 
-    $db = getDB();
+$check->execute([$evalId]);
+$evaluation = $check->fetch(PDO::FETCH_ASSOC);
 
-    $check = $db->prepare("
-        SELECT id
-        FROM evaluations
+if (!$evaluation) {
+    traJSON(404, [
+        'success' => false,
+        'error' => 'Không tìm thấy kết quả đánh giá.'
+    ]);
+}
+
+// Không cho phép sửa kết quả đã công bố
+if ((int)$evaluation['is_published'] === 1) {
+    traJSON(403, [
+        'success' => false,
+        'error' => 'Kết quả đã được công bố. Không thể sửa điểm.'
+    ]);
+}
+
+// Giáo viên chỉ được sửa điểm thuộc chuyên môn
+if ($user['role'] === 'teacher') {
+    $deptStmt = $db->prepare("
+        SELECT department
+        FROM users
         WHERE id = ?
         LIMIT 1
     ");
 
-    $check->execute([$evalId]);
+    $deptStmt->execute([$user['id']]);
 
-    if (!$check->fetch(PDO::FETCH_ASSOC)) {
-        traJSON(404, [
+    $department = trim((string)$deptStmt->fetchColumn());
+
+    $topics = array_filter(
+        array_map('trim', preg_split('/[,;]/', $department))
+    );
+
+    if (
+        empty($topics) ||
+        !in_array(trim((string)$evaluation['topic']), $topics, true)
+    ) {
+        traJSON(403, [
             'success' => false,
-            'error' => 'Không tìm thấy kết quả đánh giá.'
+            'error' => 'Bạn không có quyền sửa điểm bài nộp ngoài chuyên môn.'
         ]);
     }
+}
 
 
     // ==========================================
@@ -127,18 +197,24 @@ try {
 
     $stmt = $db->prepare("
         UPDATE evaluations
-        SET
-            score = ?,
-            feedback = ?,
-            is_manual_edited = 1
-        WHERE id = ?
+SET
+    score = ?,
+    feedback = ?,
+    competency_level = CASE
+        WHEN ? = '' THEN competency_level
+        ELSE ?
+    END,
+    is_manual_edited = 1
+WHERE id = ?
     ");
 
     $stmt->execute([
-        $newScore,
-        $newFeedback,
-        $evalId
-    ]);
+    $newScore,
+    $newFeedback,
+    $newCompetencyLevel,
+    $newCompetencyLevel,
+    $evalId
+]);
 
 
     // ==========================================
