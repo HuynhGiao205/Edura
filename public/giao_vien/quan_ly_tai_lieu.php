@@ -1,34 +1,34 @@
-
 <?php
 require __DIR__ . '/../../config/database.php';
 require __DIR__ . '/../../src/Auth.php';
 
 Auth::require();
 
-if (!in_array(Auth::user()['role'], ['teacher', 'admin'])) {
+$user = Auth::user();
+
+if (!in_array($user['role'] ?? '', ['teacher', 'admin'], true)) {
+    http_response_code(403);
     die("Bạn không có quyền truy cập trang này.");
 }
 
-$user = Auth::user();
+$db = getDB();
 $message = '';
 
 // ==========================================
 // 1. LẤY BỘ MÔN CỦA GIẢNG VIÊN
 // ==========================================
-$stmtUser = getDB()->prepare("SELECT department FROM users WHERE id = ?");
+$stmtUser = $db->prepare("SELECT department FROM users WHERE id = ?");
 $stmtUser->execute([$user['id']]);
-
 $teacherDept = trim((string)$stmtUser->fetchColumn());
-$topics = array_filter(array_map('trim', preg_split('/[,;]/', $teacherDept)));
+$topics = array_values(array_filter(array_map('trim', preg_split('/[,;]/', $teacherDept))));
 
 // ==========================================
-// 2. HÀM TIỆN ÍCH HIỂN THỊ TÊN FILE
+// 2. HÀM TIỆN ÍCH
 // ==========================================
 function getOriginalFileName(string $storedName): string
 {
     $name = preg_replace('/^\d{10}_/', '', $storedName);
     $name = preg_replace('/^\d+_/', '', $name);
-
     return $name !== '' ? $name : $storedName;
 }
 
@@ -40,12 +40,11 @@ function shortenFileName(string $filename, int $maxLen = 40): string
 
     $ext = pathinfo($filename, PATHINFO_EXTENSION);
     $extPart = $ext !== '' ? '.' . $ext : '';
-
     $base = pathinfo($filename, PATHINFO_FILENAME);
     $baseLen = $maxLen - mb_strlen($extPart, 'UTF-8') - 3;
 
     if ($baseLen < 5) {
-        return mb_substr($filename, 0, $maxLen - 3, 'UTF-8') . '...';
+        return mb_substr($filename, 0, max(1, $maxLen - 3), 'UTF-8') . '...';
     }
 
     return mb_substr($base, 0, $baseLen, 'UTF-8') . '...' . $extPart;
@@ -53,21 +52,19 @@ function shortenFileName(string $filename, int $maxLen = 40): string
 
 function displayFileName(string $storedName, int $maxLen = 40): string
 {
-    $original = getOriginalFileName($storedName);
-    $short = shortenFileName($original, $maxLen);
-
-    return htmlspecialchars($short, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return htmlspecialchars(
+        shortenFileName(getOriginalFileName($storedName), $maxLen),
+        ENT_QUOTES | ENT_SUBSTITUTE,
+        'UTF-8'
+    );
 }
 
-// ==========================================
-// 3. HÀM ĐỌC FILE RAG
-// ==========================================
-function extractPdfText($filePath)
+function extractPdfText(string $filePath): string
 {
     $autoloadPath = __DIR__ . '/../../vendor/autoload.php';
 
     if (!file_exists($autoloadPath)) {
-        return "";
+        return '';
     }
 
     require_once $autoloadPath;
@@ -77,65 +74,105 @@ function extractPdfText($filePath)
         $pdf = $parser->parseFile($filePath);
         $text = $pdf->getText();
 
-        if (mb_strlen($text) > 10000) {
-            $text = mb_substr($text, 0, 10000) . "...[Cắt bớt]";
+        if (mb_strlen($text, 'UTF-8') > 10000) {
+            $text = mb_substr($text, 0, 10000, 'UTF-8') . "...[Cắt bớt]";
         }
 
         return $text;
-    } catch (Exception $e) {
-        return "";
+    } catch (Throwable $e) {
+        return '';
     }
 }
 
-function extractDocxText($filePath)
+function extractDocxText(string $filePath): string
 {
     if (!class_exists('ZipArchive')) {
-        return "";
+        return '';
     }
 
     $zip = new ZipArchive();
 
-    if ($zip->open($filePath) === TRUE) {
+    if ($zip->open($filePath) === true) {
         $content = $zip->getFromName('word/document.xml');
         $zip->close();
 
-        if ($content) {
-            $text = str_replace('</w:p>', "\r\n", $content);
-            $text = strip_tags($text);
+        if ($content !== false) {
+            $content = str_replace('</w:p>', "\r\n", $content);
+            $text = html_entity_decode(strip_tags($content), ENT_QUOTES | ENT_XML1, 'UTF-8');
 
-            if (mb_strlen($text) > 10000) {
-                $text = mb_substr($text, 0, 10000) . "...[Cắt bớt]";
+            if (mb_strlen($text, 'UTF-8') > 10000) {
+                $text = mb_substr($text, 0, 10000, 'UTF-8') . "...[Cắt bớt]";
             }
 
             return $text;
         }
     }
 
-    return "";
+    return '';
 }
 
-// ==========================================
-// 4. HÀM ĐỌC DANH SÁCH FILE
-// ==========================================
 function getStoredFiles($filePath): array
 {
     if (empty($filePath)) {
         return [];
     }
 
-    $files = json_decode($filePath, true);
+    $files = json_decode((string)$filePath, true);
 
     if (!is_array($files)) {
         $files = [$filePath];
     }
 
-    return array_values(array_filter($files, function ($file) {
+    return array_values(array_filter($files, static function ($file) {
         return is_string($file) && trim($file) !== '';
     }));
 }
 
+function e($value): string
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function extractUploadedText(string $extension, string $fullPath): string
+{
+    if ($extension === 'pdf') {
+        return extractPdfText($fullPath);
+    }
+
+    if ($extension === 'docx') {
+        return extractDocxText($fullPath);
+    }
+
+    if ($extension === 'txt') {
+        $text = file_get_contents($fullPath);
+        if ($text === false) {
+            return '';
+        }
+
+        if (mb_strlen($text, 'UTF-8') > 10000) {
+            $text = mb_substr($text, 0, 10000, 'UTF-8') . "...[Cắt bớt]";
+        }
+
+        return $text;
+    }
+
+    return '';
+}
+
+function canManageTopic(array $user, array $topics, string $topic): bool
+{
+    return ($user['role'] ?? '') === 'admin'
+        || empty($topics)
+        || in_array($topic, $topics, true);
+}
+
+function canManageMaterial(array $user, array $topics, array $material): bool
+{
+    return canManageTopic($user, $topics, (string)($material['topic'] ?? ''));
+}
+
 // ==========================================
-// 5. API XỬ LÝ UPLOAD AJAX
+// 3. API UPLOAD AJAX TỪNG FILE
 // ==========================================
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
@@ -144,105 +181,75 @@ if (
     header('Content-Type: application/json; charset=utf-8');
 
     try {
-        $topic = trim($_POST['topic'] ?? '');
+        $topic = trim((string)($_POST['topic'] ?? ''));
         $materialId = (int)($_POST['material_id'] ?? 0);
 
         if ($topic === '') {
             throw new Exception('Vui lòng chọn chủ đề (môn học).');
         }
 
-        if (
-            $user['role'] !== 'admin'
-            && !empty($topics)
-            && !in_array($topic, $topics, true)
-        ) {
+        if (!canManageTopic($user, $topics, $topic)) {
             throw new Exception('Bạn không có quyền thêm tài liệu cho chủ đề này.');
         }
 
-        if (
-            !isset($_FILES['file'])
-            || $_FILES['file']['error'] !== UPLOAD_ERR_OK
-        ) {
+        if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
             throw new Exception('Không tải được tệp lên.');
         }
 
-        $uploadDir = __DIR__ . '/../uploads/';
-
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
-        }
-
         $tmpName = $_FILES['file']['tmp_name'];
-        $name = basename($_FILES['file']['name']);
+        $originalName = basename((string)$_FILES['file']['name']);
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
 
-        $safeOriginalName = preg_replace('/[^a-zA-Z0-9._-]/', '', $name);
-
-        if ($safeOriginalName === '') {
-            throw new Exception('Tên file không hợp lệ.');
-        }
-
-        $fileName = time() . '_' . uniqid() . '_' . $safeOriginalName;
-
-        $fileExtension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-
-        if (!in_array($fileExtension, ['pdf', 'docx', 'txt'], true)) {
+        if (!in_array($extension, ['pdf', 'docx', 'txt'], true)) {
             throw new Exception('Chỉ chấp nhận file PDF, DOCX và TXT.');
         }
 
+        $safeOriginalName = preg_replace('/[^a-zA-Z0-9._-]/', '', $originalName);
+        if ($safeOriginalName === '') {
+            $safeOriginalName = 'tai_lieu.' . $extension;
+        }
+
+        $uploadDir = __DIR__ . '/../uploads/';
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+            throw new Exception('Không thể tạo thư mục tải lên.');
+        }
+
+        $fileName = time() . '_' . bin2hex(random_bytes(6)) . '_' . $safeOriginalName;
         $fullPath = $uploadDir . $fileName;
 
         if (!move_uploaded_file($tmpName, $fullPath)) {
             throw new Exception('Không thể lưu tệp lên máy chủ.');
         }
 
-        // Tên tài liệu tự động lấy từ tên file
-        $title = pathinfo($name, PATHINFO_FILENAME);
-
-        $uploadedFileName = $fileName;
-        $autoExtractedText = '';
-
-        if ($fileExtension === 'docx') {
-            $autoExtractedText = extractDocxText($fullPath);
-        } elseif ($fileExtension === 'pdf') {
-            $autoExtractedText = extractPdfText($fullPath);
-        } elseif ($fileExtension === 'txt') {
-            $autoExtractedText = file_get_contents($fullPath);
-
-            if (mb_strlen($autoExtractedText) > 10000) {
-                $autoExtractedText = mb_substr($autoExtractedText, 0, 10000) . "...[Cắt bớt]";
-            }
-        }
-
-        $db = getDB();
+        $title = pathinfo($originalName, PATHINFO_FILENAME);
+        $extractedText = extractUploadedText($extension, $fullPath);
 
         if ($materialId === 0) {
             $stmt = $db->prepare("
                 INSERT INTO learning_materials
-                (title, content, file_path, source_type, topic)
+                    (title, content, file_path, source_type, topic)
                 VALUES (?, ?, ?, 'document', ?)
             ");
 
             $stmt->execute([
                 $title,
-                "NỘI DUNG TRÍCH XUẤT:\n" . $autoExtractedText,
-                json_encode([$uploadedFileName], JSON_UNESCAPED_UNICODE),
+                "NỘI DUNG TRÍCH XUẤT:\n" . $extractedText,
+                json_encode([$fileName], JSON_UNESCAPED_UNICODE),
                 $topic
             ]);
 
-            $newId = $db->lastInsertId();
+            $newId = (int)$db->lastInsertId();
 
             echo json_encode([
                 'success' => true,
                 'material_id' => $newId
-            ]);
-
+            ], JSON_UNESCAPED_UNICODE);
         } else {
             $stmt = $db->prepare("
-                SELECT content, file_path, topic
+                SELECT id, content, file_path, topic
                 FROM learning_materials
                 WHERE id = ?
             ");
-
             $stmt->execute([$materialId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -250,224 +257,182 @@ if (
                 throw new Exception('Không tìm thấy tài liệu.');
             }
 
-            if ($row['topic'] !== $topic) {
+            if ((string)$row['topic'] !== $topic) {
                 throw new Exception('Chủ đề của tài liệu không khớp.');
             }
 
-            if (
-                $user['role'] !== 'admin'
-                && !empty($topics)
-                && !in_array($row['topic'], $topics, true)
-            ) {
+            if (!canManageMaterial($user, $topics, $row)) {
                 throw new Exception('Bạn không có quyền chỉnh sửa tài liệu này.');
             }
 
             $oldFiles = getStoredFiles($row['file_path']);
-            $oldFiles[] = $uploadedFileName;
+            $oldFiles[] = $fileName;
 
-            $newContent = ($row['content'] ?? '')
-                . "\n\n--- TỪ FILE MỚI: " . $name . " ---\n"
-                . $autoExtractedText;
+            $newContent = (string)($row['content'] ?? '')
+                . "\n\n--- TỪ FILE MỚI: " . $originalName . " ---\n"
+                . $extractedText;
 
             $stmt = $db->prepare("
                 UPDATE learning_materials
                 SET content = ?, file_path = ?
                 WHERE id = ?
             ");
-
             $stmt->execute([
                 $newContent,
-                json_encode($oldFiles, JSON_UNESCAPED_UNICODE),
+                json_encode(array_values($oldFiles), JSON_UNESCAPED_UNICODE),
                 $materialId
             ]);
 
             echo json_encode([
                 'success' => true,
                 'material_id' => $materialId
-            ]);
+            ], JSON_UNESCAPED_UNICODE);
         }
-
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         http_response_code(400);
-
         echo json_encode([
             'success' => false,
             'message' => $e->getMessage()
-        ]);
+        ], JSON_UNESCAPED_UNICODE);
     }
 
     exit;
 }
 
 // ==========================================
-// 6. XỬ LÝ SỬA TÀI LIỆU
+// 4. XỬ LÝ SỬA TÀI LIỆU
 // ==========================================
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && ($_POST['action'] ?? '') === 'edit'
 ) {
     $id = (int)($_POST['id'] ?? 0);
-    $topic = trim($_POST['topic'] ?? '');
-    $content = $oldMaterial['content'] ?? '';
+    $topic = trim((string)($_POST['topic'] ?? ''));
 
-    $stmtOld = getDB()->prepare("
-        SELECT topic, file_path
+    $stmtOld = $db->prepare("
+        SELECT id, content, topic, file_path
         FROM learning_materials
         WHERE id = ?
     ");
-
     $stmtOld->execute([$id]);
     $oldMaterial = $stmtOld->fetch(PDO::FETCH_ASSOC);
 
     if (!$oldMaterial) {
         $message = 'Không tìm thấy tài liệu!';
-    } elseif (
-        $user['role'] !== 'admin'
-        && !empty($topics)
-        && !in_array($oldMaterial['topic'], $topics, true)
-    ) {
+    } elseif (!canManageMaterial($user, $topics, $oldMaterial)) {
         $message = 'Bạn không có quyền sửa tài liệu này!';
-    } elseif (
-        $user['role'] !== 'admin'
-        && !empty($topics)
-        && !in_array($topic, $topics, true)
-    ) {
+    } elseif ($topic === '') {
+        $message = 'Vui lòng chọn chủ đề!';
+    } elseif (!canManageTopic($user, $topics, $topic)) {
         $message = 'Bạn không có quyền chuyển tài liệu sang chủ đề này!';
-   } elseif ($topic === '') {
-    $message = 'Vui lòng chọn chủ đề!';
-} else {
+    } else {
+        // Mặc định giữ nguyên nội dung và danh sách file hiện tại.
+        $content = (string)($oldMaterial['content'] ?? '');
         $filePathJson = $oldMaterial['file_path'];
+        $hasNewFiles = isset($_FILES['documents'])
+            && isset($_FILES['documents']['name'])
+            && is_array($_FILES['documents']['name'])
+            && !empty($_FILES['documents']['name'][0]);
 
-        if (
-            isset($_FILES['documents'])
-            && !empty($_FILES['documents']['name'][0])
-        ) {
+        if ($hasNewFiles) {
             $uploadedFiles = [];
             $autoExtractedText = '';
             $uploadDir = __DIR__ . '/../uploads/';
 
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0755, true);
-            }
+            if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+                $message = 'Không thể tạo thư mục tải lên!';
+            } else {
+                foreach ($_FILES['documents']['name'] as $key => $name) {
+                    $error = $_FILES['documents']['error'][$key] ?? UPLOAD_ERR_NO_FILE;
 
-            foreach ($_FILES['documents']['name'] as $key => $name) {
-                if ($_FILES['documents']['error'][$key] === UPLOAD_ERR_OK) {
-                    $tmpName = $_FILES['documents']['tmp_name'][$key];
-
-                    $safeOriginalName = preg_replace(
-                        '/[^a-zA-Z0-9._-]/',
-                        '',
-                        basename($name)
-                    );
-
-                    $fileName = time() . '_' . uniqid() . '_' . $key . '_' . $safeOriginalName;
-
-                    $fileExtension = strtolower(
-                        pathinfo($fileName, PATHINFO_EXTENSION)
-                    );
-
-                    if (!in_array($fileExtension, ['pdf', 'docx', 'txt'], true)) {
+                    if ($error === UPLOAD_ERR_NO_FILE) {
                         continue;
                     }
 
+                    if ($error !== UPLOAD_ERR_OK) {
+                        continue;
+                    }
+
+                    $originalName = basename((string)$name);
+                    $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+
+                    if (!in_array($extension, ['pdf', 'docx', 'txt'], true)) {
+                        continue;
+                    }
+
+                    $safeOriginalName = preg_replace('/[^a-zA-Z0-9._-]/', '', $originalName);
+                    if ($safeOriginalName === '') {
+                        $safeOriginalName = 'tai_lieu.' . $extension;
+                    }
+
+                    $tmpName = $_FILES['documents']['tmp_name'][$key];
+                    $fileName = time() . '_' . bin2hex(random_bytes(6)) . '_' . $key . '_' . $safeOriginalName;
                     $fullPath = $uploadDir . $fileName;
 
                     if (move_uploaded_file($tmpName, $fullPath)) {
                         $uploadedFiles[] = $fileName;
-
-                        if ($fileExtension === 'docx') {
-                            $autoExtractedText .= "\n--- TỪ FILE: $name ---\n"
-                                . extractDocxText($fullPath);
-                        } elseif ($fileExtension === 'pdf') {
-                            $autoExtractedText .= "\n--- TỪ FILE: $name ---\n"
-                                . extractPdfText($fullPath);
-                        } elseif ($fileExtension === 'txt') {
-                            $text = file_get_contents($fullPath);
-
-                            $autoExtractedText .= "\n--- TỪ FILE: $name ---\n"
-                                . mb_substr($text, 0, 10000);
-                        }
+                        $autoExtractedText .= "\n--- TỪ FILE: " . $originalName . " ---\n"
+                            . extractUploadedText($extension, $fullPath);
                     }
                 }
-            }
 
-            if (!empty($uploadedFiles)) {
-                $filePathJson = json_encode(
-                    $uploadedFiles,
-                    JSON_UNESCAPED_UNICODE
-                );
-
-                if ($autoExtractedText !== '') {
-                    $content = "NỘI DUNG TRÍCH XUẤT TỪ CÁC FILE MỚI:\n"
-                        . $autoExtractedText;
+                if (!empty($uploadedFiles)) {
+                    // Giữ đúng hành vi cũ: có file mới thì thay danh sách file đính kèm.
+                    $filePathJson = json_encode($uploadedFiles, JSON_UNESCAPED_UNICODE);
+                    if ($autoExtractedText !== '') {
+                        $content = "NỘI DUNG TRÍCH XUẤT TỪ CÁC FILE MỚI:\n" . $autoExtractedText;
+                    }
                 }
             }
         }
 
-        $stmt = getDB()->prepare("
-            UPDATE learning_materials
-SET content = ?, file_path = ?, topic = ?
-WHERE id = ?
-        ");
-
-        $stmt->execute([
-            $content,
-            $filePathJson,
-            $topic,
-            $id
-        ]);
-
-        $message = 'Đã cập nhật tài liệu thành công!';
+        if ($message === '') {
+            $stmt = $db->prepare("
+                UPDATE learning_materials
+                SET content = ?, file_path = ?, topic = ?
+                WHERE id = ?
+            ");
+            $stmt->execute([$content, $filePathJson, $topic, $id]);
+            $message = 'Đã cập nhật tài liệu thành công!';
+        }
     }
 }
 
 // ==========================================
-// 7. XỬ LÝ XÓA RIÊNG TỆP ĐÍNH KÈM
+// 5. XỬ LÝ XÓA RIÊNG TỆP ĐÍNH KÈM
 // ==========================================
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && ($_POST['action'] ?? '') === 'delete_attachment'
 ) {
     $id = (int)($_POST['id'] ?? 0);
-    $fileToDelete = basename(trim($_POST['file_name'] ?? ''));
+    $fileToDelete = basename(trim((string)($_POST['file_name'] ?? '')));
 
     if ($id <= 0 || $fileToDelete === '') {
         $message = 'Thông tin tệp không hợp lệ!';
     } else {
-        $db = getDB();
-
         $stmt = $db->prepare("
             SELECT id, topic, file_path
             FROM learning_materials
             WHERE id = ?
         ");
-
         $stmt->execute([$id]);
         $material = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$material) {
             $message = 'Không tìm thấy tài liệu!';
-        } elseif (
-            $user['role'] !== 'admin'
-            && !empty($topics)
-            && !in_array($material['topic'], $topics, true)
-        ) {
+        } elseif (!canManageMaterial($user, $topics, $material)) {
             $message = 'Bạn không có quyền xóa tệp này!';
         } else {
             $files = getStoredFiles($material['file_path']);
-
             $found = false;
             $remainingFiles = [];
 
             foreach ($files as $file) {
-                if (
-                    basename($file) === $fileToDelete
-                    && !$found
-                ) {
+                if (basename($file) === $fileToDelete && !$found) {
                     $found = true;
                     continue;
                 }
-
                 $remainingFiles[] = $file;
             }
 
@@ -475,10 +440,7 @@ if (
                 $message = 'Tệp không tồn tại trong tài liệu này!';
             } else {
                 $newFilePath = !empty($remainingFiles)
-                    ? json_encode(
-                        array_values($remainingFiles),
-                        JSON_UNESCAPED_UNICODE
-                    )
+                    ? json_encode(array_values($remainingFiles), JSON_UNESCAPED_UNICODE)
                     : null;
 
                 $stmtUpdate = $db->prepare("
@@ -486,9 +448,9 @@ if (
                     SET file_path = ?
                     WHERE id = ?
                 ");
-
                 $stmtUpdate->execute([$newFilePath, $id]);
 
+                // Chỉ xóa file vật lý nếu không còn tài liệu nào tham chiếu đến file đó.
                 $stmtCheck = $db->query("
                     SELECT file_path
                     FROM learning_materials
@@ -496,11 +458,8 @@ if (
                 ");
 
                 $stillUsed = false;
-
                 foreach ($stmtCheck->fetchAll(PDO::FETCH_COLUMN) as $storedPaths) {
-                    $paths = getStoredFiles($storedPaths);
-
-                    foreach ($paths as $path) {
+                    foreach (getStoredFiles($storedPaths) as $path) {
                         if (basename($path) === $fileToDelete) {
                             $stillUsed = true;
                             break 2;
@@ -508,15 +467,12 @@ if (
                     }
                 }
 
-                $uploadDir = __DIR__ . '/../uploads/';
-                $fullPath = $uploadDir . $fileToDelete;
+                $fullPath = __DIR__ . '/../uploads/' . $fileToDelete;
 
                 if (!$stillUsed && is_file($fullPath)) {
-                    if (!unlink($fullPath)) {
-                        $message = 'Đã gỡ tệp khỏi tài liệu nhưng chưa xóa được file trên máy chủ.';
-                    } else {
-                        $message = 'Đã xóa tệp đính kèm thành công!';
-                    }
+                    $message = unlink($fullPath)
+                        ? 'Đã xóa tệp đính kèm thành công!'
+                        : 'Đã gỡ tệp khỏi tài liệu nhưng chưa xóa được file trên máy chủ.';
                 } else {
                     $message = 'Đã gỡ tệp khỏi tài liệu thành công!';
                 }
@@ -526,24 +482,28 @@ if (
 }
 
 // ==========================================
-// 8. LẤY DANH SÁCH TÀI LIỆU
+// 6. LẤY DANH SÁCH TÀI LIỆU
 // ==========================================
 if ($user['role'] === 'admin' || empty($topics)) {
-    $materials = getDB()
+    $materials = $db
         ->query("SELECT * FROM learning_materials ORDER BY id DESC")
         ->fetchAll(PDO::FETCH_ASSOC);
 } else {
     $inQuery = implode(',', array_fill(0, count($topics), '?'));
-
-    $stmtMat = getDB()->prepare("
+    $stmtMat = $db->prepare("
         SELECT *
         FROM learning_materials
         WHERE topic IN ($inQuery)
         ORDER BY id DESC
     ");
-
-    $stmtMat->execute(array_values($topics));
+    $stmtMat->execute($topics);
     $materials = $stmtMat->fetchAll(PDO::FETCH_ASSOC);
+}
+
+$totalTopics = count(array_unique(array_filter(array_column($materials, 'topic'))));
+$totalFiles = 0;
+foreach ($materials as $material) {
+    $totalFiles += count(getStoredFiles($material['file_path'] ?? null));
 }
 ?>
 
@@ -551,20 +511,28 @@ if ($user['role'] === 'admin' || empty($topics)) {
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-
-    <title>Quản lý Tài liệu RAG - Edura AI</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kho tài liệu - Edura AI</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 
     <style>
+        :root {
+            --edura-primary: #4361ee;
+            --edura-primary-dark: #3048c5;
+            --edura-bg: #f5f7fc;
+            --edura-text: #202b46;
+            --edura-muted: #8490a5;
+            --edura-border: #e8ecf4;
+        }
+
         body {
-            background-color: #f3f6f9;
+            background: var(--edura-bg);
             font-family: 'Segoe UI', sans-serif;
+            color: var(--edura-text);
             overflow-x: hidden;
             margin: 0;
-            padding: 0;
         }
 
         .wrapper {
@@ -574,21 +542,203 @@ if ($user['role'] === 'admin' || empty($topics)) {
         }
 
         .main-content {
-            width: 100%;
-            padding: 40px;
+            flex: 1;
+            min-width: 0;
+            padding: 30px;
             overflow-x: auto;
+        }
+
+        .page-heading {
+            margin-bottom: 26px;
+        }
+
+        .page-heading h2 {
+            font-weight: 750;
+            letter-spacing: -.5px;
+            color: var(--edura-text);
+        }
+
+        .page-heading p {
+            color: var(--edura-muted);
+            margin: 5px 0 0;
+        }
+
+        .stat-card {
+            height: 100%;
+            padding: 20px;
+            background: #fff;
+            border: 1px solid var(--edura-border);
+            border-radius: 17px;
+            box-shadow: 0 4px 16px rgba(35, 48, 80, .035);
+            transition: .2s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 9px 24px rgba(35, 48, 80, .08);
+        }
+
+        .stat-icon, .material-icon {
+            width: 48px;
+            height: 48px;
+            min-width: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 14px;
+            font-size: 20px;
+        }
+
+        .stat-number {
+            font-size: 27px;
+            font-weight: 750;
+            margin: 10px 0 2px;
+        }
+
+        .stat-label {
+            color: var(--edura-muted);
+            font-size: 13px;
+        }
+
+        .content-card {
+            background: #fff;
+            border: 1px solid var(--edura-border);
+            border-radius: 17px;
+            box-shadow: 0 4px 18px rgba(35, 48, 80, .035);
+            overflow: hidden;
+            margin-bottom: 24px;
+        }
+
+        .content-card-header {
+            padding: 22px 24px;
+            border-bottom: 1px solid var(--edura-border);
+        }
+
+        .content-card-header h5 {
+            font-weight: 750;
+            margin: 0;
+        }
+
+        .content-card-body {
+            padding: 24px;
+        }
+
+        .form-label {
+            color: #39445c;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .form-control, .form-select {
+            border: 1px solid #e1e6f0;
+            border-radius: 10px;
+            padding: 11px 13px;
+        }
+
+        .form-control:focus, .form-select:focus {
+            border-color: var(--edura-primary);
+            box-shadow: 0 0 0 3px rgba(67, 97, 238, .10);
+        }
+
+        .upload-zone {
+            display: block;
+            border: 2px dashed #cbd5f5;
+            background: #f8faff;
+            border-radius: 15px;
+            padding: 28px 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: .2s;
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--edura-primary);
+            background: #eff3ff;
+        }
+
+        .upload-icon {
+            font-size: 35px;
+            color: var(--edura-primary);
+            margin-bottom: 12px;
+        }
+
+        .upload-zone strong {
+            display: block;
+            color: var(--edura-text);
+            margin-bottom: 5px;
+        }
+
+        .upload-zone small {
+            color: var(--edura-muted);
+        }
+
+        .btn-edura {
+            background: var(--edura-primary);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            padding: 11px 17px;
+            font-weight: 650;
+        }
+
+        .btn-edura:hover {
+            background: var(--edura-primary-dark);
+            color: #fff;
+        }
+
+        .material-card {
+            border: 1px solid var(--edura-border);
+            border-radius: 14px;
+            padding: 18px;
+            margin-bottom: 13px;
+            background: #fff;
+            transition: .2s;
+        }
+
+        .material-card:hover {
+            border-color: #cbd5f5;
+            box-shadow: 0 5px 18px rgba(35, 48, 80, .06);
+            transform: translateY(-2px);
+        }
+
+        .material-icon {
+            background: #edf2ff;
+            color: var(--edura-primary);
+        }
+
+        .material-topic {
+            display: inline-block;
+            background: #edf2ff;
+            color: #3655cc;
+            border-radius: 7px;
+            padding: 5px 10px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .material-id {
+            color: var(--edura-muted);
+            font-size: 12px;
+        }
+
+        .material-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+            margin-top: 15px;
         }
 
         .file-item {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 10px 15px;
+            gap: 10px;
+            padding: 10px 13px;
             background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 6px;
+            border: 1px solid var(--edura-border);
+            border-radius: 9px;
             margin-bottom: 8px;
-            transition: 0.3s;
+            font-size: 13px;
         }
 
         .file-item.loading {
@@ -601,19 +751,24 @@ if ($user['role'] === 'admin' || empty($topics)) {
             border-color: #bbf7d0;
         }
 
+        .file-item.error {
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
         .file-dropdown-menu {
             max-height: 250px;
             overflow-y: auto;
             min-width: 320px;
         }
 
-        .file-dropdown-item:hover {
-            background-color: #f1f5f9;
-        }
-
         .file-dropdown-item {
             white-space: normal;
             word-break: break-word;
+        }
+
+        .file-dropdown-item:hover {
+            background: #f1f5f9;
         }
 
         .attachment-row {
@@ -626,6 +781,63 @@ if ($user['role'] === 'admin' || empty($topics)) {
         .attachment-row form {
             margin: 0;
         }
+
+        .search-box {
+            position: relative;
+        }
+
+        .search-box input {
+            padding-left: 37px;
+        }
+
+        .search-box i {
+            position: absolute;
+            left: 13px;
+            top: 14px;
+            color: #9aa5b5;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 45px 15px;
+            color: var(--edura-muted);
+        }
+
+        .empty-state > i {
+            font-size: 42px;
+            color: #c5cfe2;
+            margin-bottom: 15px;
+        }
+
+        .modal-content {
+            border: none;
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .modal-header, .modal-footer {
+            padding: 18px 22px;
+        }
+
+        .modal-body {
+            padding: 23px;
+        }
+
+        @media (max-width: 991px) {
+            .main-content {
+                padding: 20px;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .main-content {
+                padding: 14px;
+            }
+
+            .content-card-body, .content-card-header {
+                padding: 17px;
+            }
+        }
     </style>
 </head>
 
@@ -637,549 +849,569 @@ if ($user['role'] === 'admin' || empty($topics)) {
 
     <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
 
-    <div class="main-content">
+    <main class="main-content">
 
-        <?php if ($message): ?>
-            <div class="alert alert-info fw-bold">
-                <?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?>
+        <?php if ($message !== ''): ?>
+            <div class="alert alert-info alert-dismissible fade show fw-semibold" role="alert">
+                <i class="fas fa-circle-info me-2"></i><?= e($message) ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         <?php endif; ?>
 
-        <div class="row">
+        <!-- TIÊU ĐỀ TRANG -->
+        <div class="page-heading d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h2><i class="fas fa-folder-open text-primary me-2"></i>Kho tài liệu học tập</h2>
+                <p>Quản lý tài liệu giảng dạy và nguồn kiến thức cho hệ thống Edura AI.</p>
+            </div>
 
-            <!-- FORM THÊM TÀI LIỆU -->
+            <span class="badge rounded-pill text-bg-primary px-3 py-2">
+                <i class="fas fa-robot me-1"></i> AI Knowledge Base
+            </span>
+        </div>
+
+        <!-- THỐNG KÊ -->
+        <div class="row g-3 mb-4">
             <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#edf2ff;color:#4361ee;">
+                        <i class="fas fa-folder"></i>
+                    </div>
+                    <div class="stat-number"><?= count($materials) ?></div>
+                    <div class="stat-label">Tổng số tài liệu</div>
+                </div>
+            </div>
 
-                <div class="card shadow-sm border-0 mb-4">
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#e9f9f1;color:#16a36a;">
+                        <i class="fas fa-book-open"></i>
+                    </div>
+                    <div class="stat-number"><?= $totalTopics ?></div>
+                    <div class="stat-label">Môn học có tài liệu</div>
+                </div>
+            </div>
 
-                    <div class="card-body p-4">
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#fff4e8;color:#ed9236;">
+                        <i class="fas fa-paperclip"></i>
+                    </div>
+                    <div class="stat-number"><?= $totalFiles ?></div>
+                    <div class="stat-label">Tổng tệp đính kèm</div>
+                </div>
+            </div>
+        </div>
 
-                        <h4 class="mb-3">Thêm Tài liệu mới</h4>
+        <div class="row g-4">
 
+            <!-- KHU VỰC UPLOAD -->
+            <div class="col-xl-4 col-lg-5">
+                <section class="content-card">
+                    <div class="content-card-header">
+                        <h5><i class="fas fa-cloud-upload-alt text-primary me-2"></i>Thêm tài liệu mới</h5>
+                        <small class="text-muted">Tải tài liệu lên kho kiến thức Edura AI</small>
+                    </div>
+
+                    <div class="content-card-body">
                         <form id="uploadForm">
-
-                            <div class="mb-3">
-
-                                <label class="form-label fw-bold">
-                                    Chủ đề (Môn học)
-                                </label>
+                            <div class="mb-4">
+                                <label class="form-label">Chủ đề / Môn học</label>
 
                                 <?php if (!empty($topics)): ?>
-
-                                    <select name="topic"
-                                            id="topicInput"
-                                            class="form-select"
-                                            required>
-
-                                        <option value="">-- Chọn chủ đề --</option>
-
-                                        <?php foreach ($topics as $t): ?>
-                                            <option value="<?= htmlspecialchars($t, ENT_QUOTES, 'UTF-8') ?>">
-                                                <?= htmlspecialchars($t, ENT_QUOTES, 'UTF-8') ?>
-                                            </option>
+                                    <select name="topic" id="topicInput" class="form-select" required>
+                                        <option value="">-- Chọn môn học --</option>
+                                        <?php foreach ($topics as $topic): ?>
+                                            <option value="<?= e($topic) ?>"><?= e($topic) ?></option>
                                         <?php endforeach; ?>
-
                                     </select>
-
-                                    <small class="text-muted">
-                                        Tự động lấy theo bộ môn của bạn.
+                                    <small class="text-muted d-block mt-2">
+                                        <i class="fas fa-info-circle me-1"></i>
+                                        Danh sách môn học được lấy theo bộ môn của bạn.
                                     </small>
-
                                 <?php else: ?>
-
-                                    <input type="text"
-                                           name="topic"
-                                           id="topicInput"
-                                           class="form-control"
-                                           required
-                                           placeholder="VD: Cơ sở dữ liệu">
-
+                                    <input type="text" name="topic" id="topicInput"
+                                           class="form-control" required
+                                           placeholder="Ví dụ: Cơ sở dữ liệu">
                                 <?php endif; ?>
-
                             </div>
 
-                            <div class="mb-3 p-2 bg-light rounded border">
+                            <div class="mb-3">
+                                <label class="form-label">Tệp tài liệu</label>
 
-                                <label class="form-label fw-bold text-success">
-                                    <i class="fas fa-file-upload"></i>
-                                    Tải lên nhiều file
+                                <label for="fileInput" class="upload-zone w-100">
+                                    <div class="upload-icon">
+                                        <i class="fas fa-cloud-arrow-up"></i>
+                                    </div>
+                                    <strong>Kéo thả tài liệu vào đây</strong>
+                                    <small>Hoặc nhấn để chọn file từ máy tính</small>
+
+                                    <div class="mt-3">
+                                        <span class="badge bg-danger-subtle text-danger">PDF</span>
+                                        <span class="badge bg-primary-subtle text-primary">DOCX</span>
+                                        <span class="badge bg-success-subtle text-success">TXT</span>
+                                    </div>
+
+                                    <input type="file" id="fileInput" class="d-none"
+                                           accept=".docx,.pdf,.txt" multiple>
                                 </label>
 
-                                <input type="file"
-                                       id="fileInput"
-                                       class="form-control form-control-sm"
-                                       accept=".docx,.pdf,.txt"
-                                       multiple>
-
-                                <small class="text-muted">
-                                    Giữ phím Ctrl để chọn nhiều file.
-                                    Chấp nhận PDF, DOCX, TXT.
+                                <small class="text-muted d-block mt-2">
+                                    Có thể chọn nhiều tệp cùng lúc.
                                 </small>
+                            </div>
 
+                            <div id="selectedFileInfo" class="small text-muted mb-3">
+                                Chưa chọn tệp nào.
                             </div>
 
                             <div id="fileListContainer" class="mb-3"></div>
 
-                            <button type="submit"
-                                    class="btn btn-primary w-100 fw-bold"
-                                    id="btnSubmit">
-
-                                <i class="fas fa-cloud-upload-alt me-1"></i>
-                                Lưu tài liệu
-
+                            <button type="submit" class="btn btn-edura w-100" id="btnSubmit">
+                                <i class="fas fa-upload me-2"></i>Tải lên tài liệu
                             </button>
-
                         </form>
-
                     </div>
+                </section>
 
-                </div>
-
+                <section class="content-card">
+                    <div class="content-card-body">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="material-icon">
+                                <i class="fas fa-brain"></i>
+                            </div>
+                            <div>
+                                <strong>Edura AI Knowledge Base</strong>
+                                <p class="small text-muted mb-0">
+                                    Nội dung PDF, DOCX và TXT được trích xuất để hỗ trợ truy xuất kiến thức.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
             </div>
 
             <!-- DANH SÁCH TÀI LIỆU -->
-            <div class="col-md-8">
-
-                <div class="card shadow-sm border-0">
-
-                    <div class="card-body p-4">
-
-                        <h4 class="mb-4">
-                            Kho tài liệu hiện có (<?= count($materials) ?>)
-                        </h4>
-
-                        <?php if (empty($materials)): ?>
-
-                            <div class="alert alert-warning text-center">
-                                Chưa có tài liệu nào cho môn học của bạn.
+            <div class="col-xl-8 col-lg-7">
+                <section class="content-card">
+                    <div class="content-card-header">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                            <div>
+                                <h5><i class="fas fa-layer-group text-primary me-2"></i>Danh sách tài liệu</h5>
+                                <small class="text-muted">Quản lý các tài liệu đã được tải lên</small>
                             </div>
 
+                            <span class="badge bg-primary rounded-pill px-3 py-2">
+                                <?= count($materials) ?> tài liệu
+                            </span>
+                        </div>
+
+                        <div class="row g-2 mt-3">
+                            <div class="col-md-7">
+                                <div class="search-box">
+                                    <i class="fas fa-search"></i>
+                                    <input type="text" id="materialSearch" class="form-control"
+                                           placeholder="Tìm theo tên, môn học hoặc mã tài liệu...">
+                                </div>
+                            </div>
+
+                            <div class="col-md-5">
+                                <select id="topicFilter" class="form-select">
+                                    <option value="">Tất cả môn học</option>
+                                    <?php
+                                    $uniqueTopics = array_unique(array_filter(array_column($materials, 'topic')));
+                                    foreach ($uniqueTopics as $topic):
+                                    ?>
+                                        <option value="<?= e($topic) ?>"><?= e($topic) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="content-card-body">
+                        <?php if (empty($materials)): ?>
+                            <div class="empty-state">
+                                <i class="fas fa-folder-open d-block"></i>
+                                <h5>Chưa có tài liệu nào</h5>
+                                <p>Hãy tải tài liệu đầu tiên lên kho kiến thức của bạn.</p>
+                            </div>
                         <?php else: ?>
-
-                            <div class="list-group">
-
+                            <div id="materialList">
                                 <?php foreach ($materials as $m): ?>
+                                    <?php
+                                    $materialId = (int)$m['id'];
+                                    $materialTopic = (string)($m['topic'] ?? '');
+                                    $validFiles = getStoredFiles($m['file_path'] ?? null);
+                                    $fileCount = count($validFiles);
+                                    $materialTitle = (string)($m['title'] ?? $materialTopic);
+                                    $searchText = mb_strtolower($materialTitle . ' ' . $materialTopic . ' ' . $materialId, 'UTF-8');
+                                    ?>
 
-                                    <div class="list-group-item mb-2 rounded border shadow-sm">
+                                    <article class="material-card"
+                                             data-topic="<?= e($materialTopic) ?>"
+                                             data-search="<?= e($searchText) ?>">
 
-                                        <div class="d-flex justify-content-between align-items-center">
+                                        <div class="d-flex justify-content-between align-items-start gap-3">
+                                            <div class="d-flex align-items-center gap-3">
+                                                <div class="material-icon">
+                                                    <i class="fas fa-file-lines"></i>
+                                                </div>
 
-                                            <h6 class="fw-bold text-primary mb-2">
-    <span class="badge bg-primary fs-6 px-3 py-2">
-        <?= htmlspecialchars($m['topic'] ?? '') ?>
-    </span>
-</h6>
+                                                <div>
+                                                    <h6 class="fw-bold mb-2"><?= e($materialTitle) ?></h6>
+                                                    <span class="material-topic">
+                                                        <i class="fas fa-book me-1"></i><?= e($materialTopic) ?>
+                                                    </span>
+                                                    <div class="material-id mt-2">
+                                                        Mã tài liệu: #<?= $materialId ?>
+                                                    </div>
+                                                </div>
+                                            </div>
 
-                                            <small class="text-muted">
-                                                ID: #<?= (int)$m['id'] ?>
-                                            </small>
-
+                                            <span class="badge bg-light text-dark border">
+                                                <?= $fileCount ?> tệp
+                                            </span>
                                         </div>
 
-                                        <div class="d-flex flex-wrap gap-2">
-
-                                            <!-- DANH SÁCH FILE ĐÍNH KÈM -->
-                                            <?php
-                                            $validFiles = getStoredFiles($m['file_path'] ?? null);
-                                            $fileCount = count($validFiles);
-                                            ?>
-
+                                        <div class="material-actions">
                                             <?php if ($fileCount > 0): ?>
-
-                                                <div class="dropdown d-inline-block">
-
+                                                <div class="dropdown">
                                                     <button class="btn btn-sm btn-outline-success dropdown-toggle"
-                                                            type="button"
-                                                            data-bs-toggle="dropdown"
+                                                            type="button" data-bs-toggle="dropdown"
                                                             aria-expanded="false">
-
-                                                        <i class="fas fa-paperclip"></i>
+                                                        <i class="fas fa-paperclip me-1"></i>
                                                         Tệp đính kèm (<?= $fileCount ?>)
-
                                                     </button>
 
                                                     <ul class="dropdown-menu file-dropdown-menu shadow p-2">
-
-                                                        <?php foreach ($validFiles as $f): ?>
-
+                                                        <?php foreach ($validFiles as $file): ?>
                                                             <?php
-                                                            $safeFile = basename($f);
+                                                            $safeFile = basename($file);
                                                             $originalName = getOriginalFileName($safeFile);
-                                                            $displayName = displayFileName($safeFile, 40);
-
-                                                            $fullTitle = htmlspecialchars(
-                                                                $originalName,
-                                                                ENT_QUOTES | ENT_SUBSTITUTE,
-                                                                'UTF-8'
-                                                            );
+                                                            $fullTitle = e($originalName);
                                                             ?>
-
                                                             <li>
-
                                                                 <div class="attachment-row">
-
                                                                     <a class="dropdown-item file-dropdown-item flex-grow-1"
                                                                        href="../uploads/<?= rawurlencode($safeFile) ?>"
-                                                                       target="_blank"
+                                                                       target="_blank" rel="noopener"
                                                                        title="<?= $fullTitle ?>">
-
-                                                                        <i class="fas fa-download text-success me-2"></i>
-
-                                                                        <span><?= $displayName ?></span>
-
+                                                                        <i class="fas fa-file-download text-success me-2"></i>
+                                                                        <?= displayFileName($safeFile, 40) ?>
                                                                     </a>
 
-                                                                    <!-- XÓA RIÊNG TỆP -->
                                                                     <form method="POST"
                                                                           onsubmit="return confirm('Bạn có chắc chắn muốn xóa tệp này không?');">
-
-                                                                        <input type="hidden"
-                                                                               name="action"
-                                                                               value="delete_attachment">
-
-                                                                        <input type="hidden"
-                                                                               name="id"
-                                                                               value="<?= (int)$m['id'] ?>">
-
-                                                                        <input type="hidden"
-                                                                               name="file_name"
-                                                                               value="<?= htmlspecialchars($safeFile, ENT_QUOTES, 'UTF-8') ?>">
+                                                                        <input type="hidden" name="action" value="delete_attachment">
+                                                                        <input type="hidden" name="id" value="<?= $materialId ?>">
+                                                                        <input type="hidden" name="file_name" value="<?= e($safeFile) ?>">
 
                                                                         <button type="submit"
                                                                                 class="btn btn-sm btn-outline-danger"
-                                                                                title="Xóa tệp này">
-
+                                                                                title="Xóa tệp">
                                                                             <i class="fas fa-trash-alt"></i>
-
                                                                         </button>
-
                                                                     </form>
-
                                                                 </div>
-
                                                             </li>
-
                                                         <?php endforeach; ?>
-
                                                     </ul>
-
                                                 </div>
-
                                             <?php endif; ?>
 
-                                            <!-- SỬA -->
-                                            <button type="button"
-                                                    class="btn btn-sm btn-outline-warning"
+                                            <button type="button" class="btn btn-sm btn-outline-info"
                                                     data-bs-toggle="modal"
-                                                    data-bs-target="#editModal<?= (int)$m['id'] ?>">
-
-                                                <i class="fas fa-edit"></i>
-                                                Sửa
-
+                                                    data-bs-target="#viewModal<?= $materialId ?>">
+                                                <i class="fas fa-eye me-1"></i>Xem nội dung
                                             </button>
 
+                                            <button type="button" class="btn btn-sm btn-outline-warning"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editModal<?= $materialId ?>">
+                                                <i class="fas fa-edit me-1"></i>Chỉnh sửa
+                                            </button>
                                         </div>
-
-                                    </div>
+                                    </article>
 
                                     <!-- MODAL XEM NỘI DUNG -->
-                                    <div class="modal fade"
-                                         id="viewModal<?= (int)$m['id'] ?>"
-                                         tabindex="-1">
-
-                                        <div class="modal-dialog modal-lg">
-
+                                    <div class="modal fade" id="viewModal<?= $materialId ?>" tabindex="-1"
+                                         aria-labelledby="viewModalLabel<?= $materialId ?>" aria-hidden="true">
+                                        <div class="modal-dialog modal-lg modal-dialog-scrollable">
                                             <div class="modal-content">
-
-                                                <div class="modal-header bg-info text-white">
-
-                                                    <h5 class="modal-title">
-                                                        Chi tiết: <?= htmlspecialchars($m['title'] ?? '') ?>
-                                                    </h5>
-
-                                                    <button type="button"
-                                                            class="btn-close btn-close-white"
-                                                            data-bs-dismiss="modal">
-                                                    </button>
-
-                                                </div>
-
-                                                <div class="modal-body p-4">
-
-                                                    <div class="p-3 bg-light rounded border"
-                                                         style="white-space: pre-wrap; line-height: 1.6; max-height: 500px; overflow-y: auto;">
-
-                                                        <?= htmlspecialchars($m['content'] ?? '') ?>
-
+                                                <div class="modal-header bg-primary text-white">
+                                                    <div>
+                                                        <h5 class="modal-title" id="viewModalLabel<?= $materialId ?>">
+                                                            <i class="fas fa-file-lines me-2"></i><?= e($materialTitle) ?>
+                                                        </h5>
+                                                        <small><?= e($materialTopic) ?> · Mã #<?= $materialId ?></small>
                                                     </div>
-
+                                                    <button type="button" class="btn-close btn-close-white"
+                                                            data-bs-dismiss="modal" aria-label="Đóng"></button>
                                                 </div>
 
+                                                <div class="modal-body">
+                                                    <div class="p-3 bg-light rounded border"
+                                                         style="white-space:pre-wrap;line-height:1.7;max-height:500px;overflow-y:auto;"><?= e($m['content'] ?? '') ?></div>
+                                                </div>
                                             </div>
-
                                         </div>
-
                                     </div>
 
-                                    <!-- MODAL SỬA -->
-                                    <div class="modal fade"
-                                         id="editModal<?= (int)$m['id'] ?>"
-                                         tabindex="-1">
-
+                                    <!-- MODAL CHỈNH SỬA -->
+                                    <div class="modal fade" id="editModal<?= $materialId ?>" tabindex="-1"
+                                         aria-labelledby="editModalLabel<?= $materialId ?>" aria-hidden="true">
                                         <div class="modal-dialog">
-
                                             <div class="modal-content">
-
                                                 <form method="POST" enctype="multipart/form-data">
+                                                    <input type="hidden" name="action" value="edit">
+                                                    <input type="hidden" name="id" value="<?= $materialId ?>">
 
-                                                    <input type="hidden"
-                                                           name="action"
-                                                           value="edit">
-
-                                                    <input type="hidden"
-                                                           name="id"
-                                                           value="<?= (int)$m['id'] ?>">
-
-                                                    <div class="modal-header bg-warning text-dark">
-
-                                                        <h5 class="modal-title">
-                                                            Chỉnh sửa tài liệu
+                                                    <div class="modal-header bg-warning">
+                                                        <h5 class="modal-title" id="editModalLabel<?= $materialId ?>">
+                                                            <i class="fas fa-edit me-2"></i>Chỉnh sửa tài liệu
                                                         </h5>
-
-                                                        <button type="button"
-                                                                class="btn-close"
-                                                                data-bs-dismiss="modal">
-                                                        </button>
-
+                                                        <button type="button" class="btn-close"
+                                                                data-bs-dismiss="modal" aria-label="Đóng"></button>
                                                     </div>
 
                                                     <div class="modal-body">
-
                                                         <div class="mb-3">
-
-                                                            <label class="form-label fw-bold">
-                                                                Chủ đề
-                                                            </label>
+                                                            <label class="form-label">Chủ đề / Môn học</label>
 
                                                             <?php if (!empty($topics)): ?>
-
-                                                                <select name="topic"
-                                                                        class="form-select"
-                                                                        required>
-
-                                                                    <?php foreach ($topics as $t): ?>
-
-                                                                        <option value="<?= htmlspecialchars($t, ENT_QUOTES, 'UTF-8') ?>"
-                                                                            <?= ($m['topic'] === $t) ? 'selected' : '' ?>>
-
-                                                                            <?= htmlspecialchars($t, ENT_QUOTES, 'UTF-8') ?>
-
+                                                                <select name="topic" class="form-select" required>
+                                                                    <?php foreach ($topics as $topic): ?>
+                                                                        <option value="<?= e($topic) ?>"
+                                                                            <?= ($materialTopic === $topic) ? 'selected' : '' ?>>
+                                                                            <?= e($topic) ?>
                                                                         </option>
-
                                                                     <?php endforeach; ?>
 
-                                                                    <?php if (!in_array($m['topic'], $topics, true)): ?>
-
-                                                                        <option value="<?= htmlspecialchars($m['topic'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                                                                selected>
-
-                                                                            <?= htmlspecialchars($m['topic'] ?? '', ENT_QUOTES, 'UTF-8') ?>
-                                                                            (Cũ)
-
+                                                                    <?php if (!in_array($materialTopic, $topics, true)): ?>
+                                                                        <option value="<?= e($materialTopic) ?>" selected>
+                                                                            <?= e($materialTopic) ?> (Cũ)
                                                                         </option>
-
                                                                     <?php endif; ?>
-
                                                                 </select>
-
                                                             <?php else: ?>
-
-                                                                <input type="text"
-                                                                       name="topic"
-                                                                       class="form-control"
-                                                                       value="<?= htmlspecialchars($m['topic'] ?? '') ?>"
-                                                                       required>
-
+                                                                <input type="text" name="topic" class="form-control"
+                                                                       value="<?= e($materialTopic) ?>" required>
                                                             <?php endif; ?>
-
                                                         </div>
-
 
                                                         <div class="mb-3 p-3 bg-light rounded border">
-
-                                                            <label class="form-label fw-bold text-success">
-
-                                                                <i class="fas fa-paperclip"></i>
-                                                                Tải lên file mới (Thay thế)
-
+                                                            <label class="form-label">
+                                                                <i class="fas fa-paperclip me-1"></i>Tải lên tệp mới (thay thế)
                                                             </label>
 
-                                                            <input type="file"
-                                                                   name="documents[]"
-                                                                   class="form-control"
-                                                                   accept=".docx,.pdf,.txt"
-                                                                   multiple>
+                                                            <input type="file" name="documents[]" class="form-control"
+                                                                   accept=".docx,.pdf,.txt" multiple>
 
                                                             <small class="text-muted d-block mt-2">
-                                                                Nếu tải file mới, danh sách tệp đính kèm hiện tại sẽ được thay thế.
+                                                                Nếu tải tệp mới, danh sách tệp đính kèm hiện tại sẽ được thay thế.
+                                                                Nếu không chọn tệp mới, tài liệu và tệp hiện tại được giữ nguyên.
                                                             </small>
-
                                                         </div>
-
                                                     </div>
 
                                                     <div class="modal-footer">
-
-                                                        <button type="button"
-                                                                class="btn btn-secondary"
-                                                                data-bs-dismiss="modal">
-
-                                                            Hủy
-
+                                                        <button type="button" class="btn btn-light"
+                                                                data-bs-dismiss="modal">Hủy</button>
+                                                        <button type="submit" class="btn btn-primary">
+                                                            <i class="fas fa-save me-1"></i>Lưu thay đổi
                                                         </button>
-
-                                                        <button type="submit"
-                                                                class="btn btn-primary">
-
-                                                            Lưu thay đổi
-
-                                                        </button>
-
                                                     </div>
-
                                                 </form>
-
                                             </div>
-
                                         </div>
-
                                     </div>
-
                                 <?php endforeach; ?>
-
                             </div>
 
+                            <div id="noSearchResult" class="empty-state d-none">
+                                <i class="fas fa-search d-block"></i>
+                                <h6>Không tìm thấy tài liệu</h6>
+                                <p>Thử thay đổi từ khóa hoặc bộ lọc môn học.</p>
+                            </div>
                         <?php endif; ?>
-
                     </div>
-
-                </div>
-
+                </section>
             </div>
-
         </div>
-
-    </div>
-
+    </main>
 </div>
 
-<!-- JAVASCRIPT UPLOAD AJAX -->
 <script>
-document.getElementById('uploadForm').addEventListener('submit', async function(e) {
-
-    e.preventDefault();
-
-    const topic = document.getElementById('topicInput').value;
-    const files = document.getElementById('fileInput').files;
-
+document.addEventListener('DOMContentLoaded', function () {
+    const uploadForm = document.getElementById('uploadForm');
+    const fileInput = document.getElementById('fileInput');
     const fileListContainer = document.getElementById('fileListContainer');
+    const selectedFileInfo = document.getElementById('selectedFileInfo');
     const btnSubmit = document.getElementById('btnSubmit');
+    const uploadZone = document.querySelector('.upload-zone');
 
-    if (!topic || files.length === 0) {
-        alert("Vui lòng chọn chủ đề và ít nhất một file!");
-        return;
+    let selectedFiles = [];
+
+    function renderSelectedFiles() {
+        if (!selectedFileInfo) return;
+        selectedFileInfo.textContent = selectedFiles.length
+            ? `Đã chọn ${selectedFiles.length} tệp.`
+            : 'Chưa chọn tệp nào.';
     }
 
-    btnSubmit.disabled = true;
+    if (fileInput) {
+        fileInput.addEventListener('change', function () {
+            selectedFiles = Array.from(this.files);
+            renderSelectedFiles();
+        });
+    }
 
-    btnSubmit.innerHTML = `
-        <span class="spinner-border spinner-border-sm"></span>
-        Đang xử lý...
-    `;
+    if (uploadZone && fileInput) {
+        uploadZone.addEventListener('dragover', function (event) {
+            event.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
 
-    fileListContainer.innerHTML = '';
+        uploadZone.addEventListener('dragleave', function () {
+            uploadZone.classList.remove('dragover');
+        });
 
-    let currentMaterialId = 0;
-    let successCount = 0;
+        uploadZone.addEventListener('drop', function (event) {
+            event.preventDefault();
+            uploadZone.classList.remove('dragover');
 
-    for (let i = 0; i < files.length; i++) {
+            const droppedFiles = Array.from(event.dataTransfer.files);
+            const allowedFiles = droppedFiles.filter(file => /\.(pdf|docx|txt)$/i.test(file.name));
 
-        const file = files[i];
-
-        const fileItem = document.createElement('div');
-        fileItem.className = 'file-item loading';
-
-        const fileName = document.createElement('span');
-        fileName.textContent = file.name;
-
-        const spinner = document.createElement('span');
-        spinner.className = 'spinner-border spinner-border-sm text-warning';
-
-        fileItem.appendChild(fileName);
-        fileItem.appendChild(spinner);
-
-        fileListContainer.appendChild(fileItem);
-
-        const formData = new FormData();
-
-        formData.append('action', 'upload_single');
-        formData.append('topic', topic);
-        formData.append('material_id', currentMaterialId);
-        formData.append('file', file);
-
-        try {
-
-            const response = await fetch('', {
-                method: 'POST',
-                body: formData
-            });
-
-            const result = await response.json();
-
-            if (!response.ok || !result.success) {
-                throw new Error(result.message || 'Lỗi server');
+            if (allowedFiles.length !== droppedFiles.length) {
+                alert('Một số tệp không hợp lệ đã bị bỏ qua. Chỉ chấp nhận PDF, DOCX và TXT.');
             }
 
-            fileItem.className = 'file-item done';
-            fileItem.innerHTML = '';
+            selectedFiles = allowedFiles;
 
-            const successName = document.createElement('span');
-            successName.className = 'text-success';
-            successName.textContent = file.name;
+            const transfer = new DataTransfer();
+            selectedFiles.forEach(file => transfer.items.add(file));
+            fileInput.files = transfer.files;
 
-            const icon = document.createElement('i');
-            icon.className = 'fas fa-check-circle text-success fs-5';
+            renderSelectedFiles();
+        });
+    }
 
-            fileItem.appendChild(successName);
-            fileItem.appendChild(icon);
+    if (uploadForm) {
+        uploadForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
 
-            successCount++;
+            const topicInput = document.getElementById('topicInput');
+            const topic = topicInput ? topicInput.value.trim() : '';
 
-            if (currentMaterialId === 0) {
-                currentMaterialId = result.material_id;
+            if (!topic || selectedFiles.length === 0) {
+                alert('Vui lòng chọn chủ đề và ít nhất một tệp!');
+                return;
             }
 
-        } catch (error) {
+            const invalidFile = selectedFiles.find(file => !/\.(pdf|docx|txt)$/i.test(file.name));
+            if (invalidFile) {
+                alert('Chỉ chấp nhận file PDF, DOCX và TXT.');
+                return;
+            }
 
-            fileItem.className = 'file-item bg-danger bg-opacity-10';
-            fileItem.innerHTML = '';
+            btnSubmit.disabled = true;
+            btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Đang tải lên...';
+            fileListContainer.innerHTML = '';
 
-            const errorName = document.createElement('span');
-            errorName.className = 'text-danger';
-            errorName.textContent = file.name + ' - ' + error.message;
+            let currentMaterialId = 0;
+            let successCount = 0;
+            const errors = [];
 
-            fileItem.appendChild(errorName);
+            for (const file of selectedFiles) {
+                const fileItem = document.createElement('div');
+                fileItem.className = 'file-item loading';
+
+                const fileName = document.createElement('span');
+                fileName.textContent = file.name;
+
+                const status = document.createElement('span');
+                status.className = 'spinner-border spinner-border-sm text-warning';
+
+                fileItem.appendChild(fileName);
+                fileItem.appendChild(status);
+                fileListContainer.appendChild(fileItem);
+
+                const formData = new FormData();
+                formData.append('action', 'upload_single');
+                formData.append('topic', topic);
+                formData.append('material_id', String(currentMaterialId));
+                formData.append('file', file);
+
+                try {
+                    const response = await fetch(window.location.href, {
+                        method: 'POST',
+                        body: formData,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+
+                    const result = await response.json();
+
+                    if (!response.ok || !result.success) {
+                        throw new Error(result.message || 'Lỗi máy chủ.');
+                    }
+
+                    fileItem.className = 'file-item done';
+                    status.className = 'fas fa-check-circle text-success fs-5';
+
+                    successCount++;
+
+                    if (currentMaterialId === 0) {
+                        currentMaterialId = Number(result.material_id);
+                    }
+                } catch (error) {
+                    fileItem.className = 'file-item error';
+                    status.className = 'fas fa-exclamation-circle text-danger fs-5';
+                    errors.push(`${file.name}: ${error.message}`);
+                }
+            }
+
+            if (successCount === selectedFiles.length) {
+                alert(`Đã tải lên thành công ${successCount} tệp.`);
+            } else {
+                alert(`Đã tải lên thành công ${successCount}/${selectedFiles.length} tệp.\n\n${errors.join('\n')}`);
+            }
+
+            window.location.reload();
+        });
+    }
+
+    // Tìm kiếm và lọc danh sách tài liệu
+    const searchInput = document.getElementById('materialSearch');
+    const topicFilter = document.getElementById('topicFilter');
+    const materialCards = Array.from(document.querySelectorAll('.material-card'));
+    const noSearchResult = document.getElementById('noSearchResult');
+
+    function filterMaterials() {
+        const keyword = (searchInput?.value || '').trim().toLocaleLowerCase('vi');
+        const selectedTopic = topicFilter?.value || '';
+        let visibleCount = 0;
+
+        materialCards.forEach(card => {
+            const text = (card.dataset.search || '').toLocaleLowerCase('vi');
+            const topic = card.dataset.topic || '';
+
+            const matchesKeyword = keyword === '' || text.includes(keyword);
+            const matchesTopic = selectedTopic === '' || topic === selectedTopic;
+            const visible = matchesKeyword && matchesTopic;
+
+            card.classList.toggle('d-none', !visible);
+            visibleCount += visible ? 1 : 0;
+        });
+
+        if (noSearchResult) {
+            noSearchResult.classList.toggle('d-none', visibleCount > 0);
         }
     }
 
-    if (successCount === files.length) {
-        alert("Đã tải và xử lý xong tất cả các file!");
-    } else {
-        alert(`Đã tải thành công ${successCount}/${files.length} file.`);
-    }
-
-    window.location.reload();
-
+    searchInput?.addEventListener('input', filterMaterials);
+    topicFilter?.addEventListener('change', filterMaterials);
 });
 </script>
 
