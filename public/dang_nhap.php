@@ -12,11 +12,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = Auth::user()['role'];
         
         // SỬA TẠI ĐÂY: Đưa tất cả về trang chủ (trang Xin chào) đầu tiên
-        if ($role === 'admin' || $role === 'teacher' || $role === 'student') {
-            header('Location: trang_chu.php');
-        } else {
-            header('Location: dang_nhap.php');
-        }
+        if ($role === 'admin') {
+    header('Location: admin/index.php');
+} elseif ($role === 'teacher' || $role === 'student') {
+    header('Location: trang_chu.php');
+} else {
+    header('Location: dang_nhap.php');
+}
         exit;
     } else {
         $error = 'Tên đăng nhập hoặc mật khẩu không chính xác!';

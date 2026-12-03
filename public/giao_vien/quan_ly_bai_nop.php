@@ -170,6 +170,7 @@ if (!empty($topics)) {
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Chấm điểm - Edura AI</title>
 
@@ -185,129 +186,371 @@ if (!empty($topics)) {
 
     <style>
         body {
-            background-color: #f4f7f6;
+            background: #f5f7fb;
+            color: #334155;
         }
 
+        .main-content {
+            padding: 28px;
+        }
+
+        /* TIÊU ĐỀ TRANG */
         .page-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 25px;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
         }
 
         .page-title {
+            font-size: 25px;
             font-weight: 800;
             color: #1e293b;
             margin: 0;
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 11px;
         }
 
-        .table-custom {
-            background: #ffffff;
-            border-radius: 16px;
-            overflow: hidden;
-            box-shadow: 0 5px 20px rgba(0,0,0,0.03);
-            margin-bottom: 0;
-        }
-
-        .table-custom thead {
-            background-color: #f8fafc;
-        }
-
-        .table-custom th {
-            font-weight: 700;
+        .page-description {
             color: #64748b;
-            text-transform: uppercase;
-            font-size: 0.8rem;
-            letter-spacing: 0.5px;
-            padding: 15px 20px;
-            border-bottom: 2px solid #e2e8f0;
+            font-size: 13px;
+            margin: 6px 0 0 36px;
         }
 
-        .table-custom td {
-            padding: 15px 20px;
-            vertical-align: middle;
-            border-bottom: 1px solid #f1f5f9;
-        }
-
-        .table-custom tbody tr {
-            transition: all 0.2s ease;
-        }
-
-        .table-custom tbody tr:hover {
-            background-color: #f8fafc;
-        }
-
-        .status-badge {
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-weight: 700;
-            font-size: 0.8rem;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .status-graded {
-            background-color: #dcfce7;
-            color: #166534;
-        }
-
-        .status-danger {
-            background-color: #fee2e2;
-            color: #dc2626;
-        }
-
-        .status-pending {
-            background-color: #fef3c7;
-            color: #d97706;
-        }
-
+        /* NÚT CHẤM HÀNG LOẠT */
         .btn-ai {
-            background: linear-gradient(135deg, #f59e0b, #f97316);
+            background: linear-gradient(135deg, #f59e0b, #ea580c);
             color: white;
             font-weight: 700;
             border: none;
-            border-radius: 10px;
-            padding: 10px 20px;
-            box-shadow: 0 4px 15px rgba(249, 115, 22, 0.3);
-            transition: all 0.3s;
+            border-radius: 9px;
+            padding: 10px 17px;
+            transition: 0.2s;
+            white-space: nowrap;
         }
 
         .btn-ai:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(249, 115, 22, 0.4);
+            background: linear-gradient(135deg, #ea580c, #c2410c);
             color: white;
+            transform: translateY(-1px);
         }
 
         .btn-ai:disabled {
             background: #cbd5e1;
-            box-shadow: none;
-            transform: none;
             color: #64748b;
+            transform: none;
+        }
+
+        /* KHỐI NỘI DUNG */
+        .content-card {
+            background: #fff;
+            border: 1px solid #e8edf4;
+            border-radius: 13px;
+            box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+            margin-bottom: 22px;
+            overflow: hidden;
+        }
+
+        .section-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 19px 22px;
+            border-bottom: 1px solid #edf0f5;
+        }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #1e293b;
+            font-size: 16px;
+            font-weight: 750;
+            margin: 0;
+        }
+
+        .section-title i {
+            font-size: 16px;
+        }
+
+        .section-subtitle {
+            color: #94a3b8;
+            font-size: 12px;
+            margin: 4px 0 0 27px;
+        }
+
+        .section-body {
+            padding: 0;
+        }
+
+        /* BẢNG */
+        .table-responsive {
+            width: 100%;
+        }
+
+        .table-custom {
+            width: 100%;
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .table-custom thead th {
+            background: #f8fafc;
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 750;
+            text-transform: uppercase;
+            letter-spacing: 0.35px;
+            padding: 13px 17px;
+            border-bottom: 1px solid #e9eef5;
+            vertical-align: middle;
+        }
+
+        .table-custom tbody td {
+            padding: 13px 17px;
+            vertical-align: middle;
+            border-bottom: 1px solid #f0f2f6;
+            font-size: 13px;
+        }
+
+        .table-custom tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .table-custom tbody tr:hover {
+            background: #fafcff;
+        }
+
+        /* MÃ BÀI */
+        .code-label {
+            color: #334155;
+            font-weight: 750;
+            background: #f1f5f9;
+            border-radius: 6px;
+            padding: 5px 9px;
+            display: inline-block;
+        }
+
+        /* CHỦ ĐỀ */
+        .topic-label {
+            display: inline-block;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #dbeafe;
+            padding: 5px 9px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 650;
+        }
+
+        /* TRẠNG THÁI */
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 5px 9px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 750;
+        }
+
+        .status-graded {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-danger {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-published {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-edited {
+            background: #f1f5f9;
+            color: #475569;
+        }
+
+        /* HỌC VIÊN */
+        .student-avatar {
+            width: 32px;
+            height: 32px;
+            min-width: 32px;
+            background: #e0e7ff;
+            color: #4338ca;
+            border-radius: 50%;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: 800;
+            font-size: 13px;
+        }
+
+        .student-name {
+            color: #334155;
+            font-weight: 650;
+        }
+
+        /* ĐIỂM */
+        .score-value {
+            font-size: 13px;
+            font-weight: 800;
+        }
+
+        /* NÚT THAO TÁC */
+        .action-group {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
         }
 
         .btn-view {
-            border: 1px solid #cbd5e1;
+            border: 1px solid #dbe2ea;
             color: #475569;
-            font-weight: 600;
-            border-radius: 8px;
-            padding: 6px 15px;
-            transition: 0.2s;
+            background: white;
+            font-size: 12px;
+            font-weight: 650;
+            border-radius: 7px;
+            padding: 6px 10px;
             text-decoration: none;
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: 0.2s;
         }
 
         .btn-view:hover {
             background: #f1f5f9;
             color: #1e293b;
-            border-color: #94a3b8;
+            border-color: #cbd5e1;
         }
 
         .btn-regrade {
+            border: none;
+            background: #fff7ed;
+            color: #c2410c;
+            font-size: 12px;
+            font-weight: 750;
+            border-radius: 7px;
+            padding: 7px 10px;
+            transition: 0.2s;
+        }
+
+        .btn-regrade:hover {
+            background: #ffedd5;
+            color: #9a3412;
+        }
+
+        .btn-regrade:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-publish {
+            border: none;
+            background: #16a34a;
+            color: white;
+            font-size: 12px;
             font-weight: 700;
+            border-radius: 7px;
+            padding: 7px 11px;
+            transition: 0.2s;
+        }
+
+        .btn-publish:hover {
+            background: #15803d;
+            color: white;
+        }
+
+        /* TRẠNG THÁI CÔNG BỐ */
+        .publish-note {
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .publish-note.success {
+            color: #15803d;
+        }
+
+        .publish-note.warning {
+            color: #b45309;
+        }
+
+        .publish-note.danger {
+            color: #dc2626;
+        }
+
+        /* TRẠNG THÁI TRỐNG */
+        .empty-state {
+            text-align: center;
+            padding: 35px 15px !important;
+            color: #94a3b8;
+            white-space: normal;
+        }
+
+        .empty-state i {
+            font-size: 30px;
+            margin-bottom: 10px;
+            color: #cbd5e1;
+        }
+
+        .empty-state strong {
+            display: block;
+            color: #475569;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .empty-state span {
+            font-size: 12px;
+        }
+
+        /* THÔNG BÁO */
+        .alert {
+            border-radius: 9px;
+            font-size: 13px;
+        }
+
+        /* RESPONSIVE */
+        @media (max-width: 768px) {
+            .main-content {
+                padding: 15px;
+            }
+
+            .page-header {
+                align-items: flex-start;
+            }
+
+            .page-title {
+                font-size: 21px;
+            }
+
+            .btn-ai {
+                width: 100%;
+            }
+
+            .section-heading {
+                padding: 15px;
+            }
+
+            .table-custom thead th,
+            .table-custom tbody td {
+                padding: 11px 12px;
+            }
         }
     </style>
 </head>
@@ -322,13 +565,19 @@ if (!empty($topics)) {
 
     <div class="main-content">
 
-        <!-- TIÊU ĐỀ -->
+        <!-- TIÊU ĐỀ TRANG -->
         <div class="page-header">
 
-            <h3 class="page-title">
-                <i class="fas fa-clipboard-check text-primary"></i>
-                Danh sách bài nộp
-            </h3>
+            <div>
+                <h3 class="page-title">
+                    <i class="fas fa-clipboard-check text-primary"></i>
+                    Danh sách bài nộp
+                </h3>
+
+                <p class="page-description">
+                    Theo dõi kết quả chấm và quản lý bài nộp của học viên.
+                </p>
+            </div>
 
             <button
                 id="btn-cham-hang-loat"
@@ -346,7 +595,7 @@ if (!empty($topics)) {
         <!-- THÔNG BÁO -->
         <?php if ($message): ?>
 
-            <div class="alert alert-success fw-bold rounded-3 border-0 shadow-sm">
+            <div class="alert alert-success fw-bold border-0 shadow-sm">
                 <i class="fas fa-check-circle me-2"></i>
                 <?= htmlspecialchars($message) ?>
             </div>
@@ -357,13 +606,10 @@ if (!empty($topics)) {
         <!-- CHƯA CẤU HÌNH CHUYÊN MÔN -->
         <?php if (empty($topics)): ?>
 
-            <div class="alert alert-danger fw-bold rounded-3 border-0 shadow-sm">
-
+            <div class="alert alert-danger fw-bold border-0 shadow-sm">
                 <i class="fas fa-exclamation-triangle me-2"></i>
-
                 Tài khoản của bạn chưa được cấu hình Bộ môn / Chuyên môn.
                 Vui lòng liên hệ Admin.
-
             </div>
 
         <?php endif; ?>
@@ -373,33 +619,38 @@ if (!empty($topics)) {
              4. CÔNG BỐ KẾT QUẢ THEO BÀI KIỂM TRA
         ========================================== -->
 
-        <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="content-card">
 
-            <div class="card-body p-4">
+            <div class="section-heading">
 
-                <h5 class="fw-bold mb-3">
+                <div>
+                    <h5 class="section-title">
+                        <i class="fas fa-bullhorn text-success"></i>
+                        Công bố kết quả theo bài kiểm tra
+                    </h5>
 
-                    <i class="fas fa-bullhorn text-success me-2"></i>
+                    <p class="section-subtitle">
+                        Theo dõi tiến độ chấm và trạng thái công bố kết quả.
+                    </p>
+                </div>
 
-                    Công bố kết quả theo bài kiểm tra
+            </div>
 
-                </h5>
+            <div class="section-body">
 
                 <div class="table-responsive">
 
-                    <table class="table table-hover align-middle">
+                    <table class="table table-custom">
 
-                        <thead class="table-light">
-
+                        <thead>
                             <tr>
                                 <th>Mã bài kiểm tra</th>
                                 <th>Chủ đề</th>
-                                <th>Tổng bài hợp lệ</th>
-                                <th>Đã chấm</th>
-                                <th>Chưa công bố</th>
+                                <th class="text-center">Tổng bài hợp lệ</th>
+                                <th class="text-center">Đã chấm</th>
+                                <th class="text-center">Chưa công bố</th>
                                 <th>Hành động</th>
                             </tr>
-
                         </thead>
 
                         <tbody>
@@ -407,8 +658,10 @@ if (!empty($topics)) {
                         <?php if (empty($questions)): ?>
 
                             <tr>
-                                <td colspan="6" class="text-center text-muted py-4">
-                                    Chưa có bài kiểm tra nào.
+                                <td colspan="6" class="empty-state">
+                                    <i class="fas fa-clipboard-list d-block"></i>
+                                    <strong>Chưa có bài kiểm tra nào</strong>
+                                    <span>Hiện chưa có bài kiểm tra thuộc chuyên môn của bạn.</span>
                                 </td>
                             </tr>
 
@@ -417,7 +670,6 @@ if (!empty($topics)) {
                             <?php foreach ($questions as $q): ?>
 
                                 <?php
-
                                 $totalValid = (int)$q['total_valid'];
                                 $totalGraded = (int)$q['total_graded'];
                                 $totalUnpublished = (int)$q['total_unpublished'];
@@ -427,33 +679,40 @@ if (!empty($topics)) {
                                     $totalGraded === $totalValid &&
                                     $totalUnpublished > 0
                                 );
-
                                 ?>
 
                                 <tr>
 
-                                    <td class="fw-bold">
-                                        #<?= (int)$q['question_id'] ?>
+                                    <td>
+                                        <span class="code-label">
+                                            #<?= (int)$q['question_id'] ?>
+                                        </span>
                                     </td>
 
                                     <td>
-                                        <?= htmlspecialchars($q['topic']) ?>
+                                        <span class="topic-label">
+                                            <?= htmlspecialchars($q['topic']) ?>
+                                        </span>
                                     </td>
 
-                                    <td>
+                                    <td class="text-center fw-semibold">
                                         <?= $totalValid ?>
                                     </td>
 
-                                    <td>
-                                        <span class="badge bg-success">
+                                    <td class="text-center">
+                                        <span class="status-badge status-graded">
                                             <?= $totalGraded ?>/<?= $totalValid ?>
                                         </span>
                                     </td>
 
-                                    <td>
-                                        <span class="badge bg-warning text-dark">
-                                            <?= $totalUnpublished ?>
-                                        </span>
+                                    <td class="text-center">
+                                        <?php if ($totalUnpublished > 0): ?>
+                                            <span class="status-badge status-pending">
+                                                <?= $totalUnpublished ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="text-muted">0</span>
+                                        <?php endif; ?>
                                     </td>
 
                                     <td>
@@ -462,34 +721,33 @@ if (!empty($topics)) {
 
                                             <button
                                                 type="button"
-                                                class="btn btn-success btn-sm fw-bold"
+                                                class="btn-publish"
                                                 onclick="congBoHangLoat(
                                                     <?= (int)$q['question_id'] ?>,
                                                     <?= $totalUnpublished ?>
                                                 )"
                                             >
-
                                                 <i class="fas fa-bullhorn me-1"></i>
-
                                                 Công bố tất cả
-
                                             </button>
 
                                         <?php elseif ($totalValid === 0): ?>
 
-                                            <span class="text-muted small">
+                                            <span class="publish-note text-muted">
                                                 Chưa có bài hợp lệ
                                             </span>
 
                                         <?php elseif ($totalGraded < $totalValid): ?>
 
-                                            <span class="text-danger small">
+                                            <span class="publish-note danger">
+                                                <i class="fas fa-clock me-1"></i>
                                                 Còn <?= $totalValid - $totalGraded ?> bài chưa chấm
                                             </span>
 
                                         <?php else: ?>
 
-                                            <span class="text-success small">
+                                            <span class="publish-note success">
+                                                <i class="fas fa-check-circle me-1"></i>
                                                 Đã công bố hết
                                             </span>
 
@@ -518,196 +776,188 @@ if (!empty($topics)) {
              5. DANH SÁCH BÀI NỘP
         ========================================== -->
 
-        <div class="table-responsive">
+        <div class="content-card">
 
-            <table class="table table-custom">
+            <div class="section-heading">
 
-                <thead>
+                <div>
+                    <h5 class="section-title">
+                        <i class="fas fa-file-alt text-primary"></i>
+                        Danh sách bài nộp của học viên
+                    </h5>
 
-                    <tr>
-                        <th style="width: 10%;">Mã bài</th>
-                        <th style="width: 20%;">Học viên</th>
-                        <th style="width: 20%;">Chủ đề</th>
-                        <th style="width: 12%;">Điểm AI</th>
-                        <th style="width: 38%;">Hành động</th>
-                    </tr>
+                    <p class="section-subtitle">
+                        Xem điểm AI, kiểm tra bài làm và thực hiện chấm điểm.
+                    </p>
+                </div>
 
-                </thead>
+            </div>
 
-                <tbody>
+            <div class="section-body">
 
-                <?php if (empty($submissions)): ?>
+                <div class="table-responsive">
 
-                    <tr>
+                    <table class="table table-custom">
 
-                        <td colspan="5" class="text-center py-5 text-muted">
+                        <thead>
+                            <tr>
+                                <th style="width: 10%;">Mã bài</th>
+                                <th style="width: 22%;">Học viên</th>
+                                <th style="width: 22%;">Chủ đề</th>
+                                <th style="width: 13%;" class="text-center">Điểm AI</th>
+                                <th style="width: 33%;">Hành động</th>
+                            </tr>
+                        </thead>
 
-                            <i class="fas fa-inbox fa-3x mb-3 text-secondary opacity-50"></i>
+                        <tbody>
 
-                            <h5 class="fw-bold">
-                                Chưa có bài nộp nào
-                            </h5>
+                        <?php if (empty($submissions)): ?>
 
-                            <p class="mb-0">
-                                Chưa có học viên nào nộp bài thuộc chuyên môn của bạn.
-                            </p>
+                            <tr>
+                                <td colspan="5" class="empty-state">
+                                    <i class="fas fa-inbox d-block"></i>
+                                    <strong>Chưa có bài nộp nào</strong>
+                                    <span>Chưa có học viên nào nộp bài thuộc chuyên môn của bạn.</span>
+                                </td>
+                            </tr>
 
-                        </td>
+                        <?php else: ?>
 
-                    </tr>
+                            <?php foreach ($submissions as $s): ?>
 
-                <?php else: ?>
+                                <?php
+                                $hasScore = $s['score'] !== null;
 
-                    <?php foreach ($submissions as $s): ?>
+                                $isManualEdited = (int)($s['is_manual_edited'] ?? 0) === 1;
 
-                        <?php
+                                $isPublished = (int)($s['is_published'] ?? 0) === 1;
+                                ?>
 
-                        $hasScore = $s['score'] !== null;
+                                <tr>
 
-                        $isManualEdited = (int)($s['is_manual_edited'] ?? 0) === 1;
+                                    <!-- MÃ BÀI -->
+                                    <td>
+                                        <span class="code-label">
+                                            #<?= (int)$s['id'] ?>
+                                        </span>
+                                    </td>
 
-                        $isPublished = (int)($s['is_published'] ?? 0) === 1;
 
-                        ?>
+                                    <!-- HỌC VIÊN -->
+                                    <td>
 
-                        <tr>
+                                        <div class="d-flex align-items-center gap-2">
 
-                            <!-- MÃ BÀI -->
-                            <td>
-                                <span class="fw-bold text-secondary">
-                                    #<?= (int)$s['id'] ?>
-                                </span>
-                            </td>
+                                            <div class="student-avatar">
+                                                <?= htmlspecialchars(
+                                                    mb_substr($s['student_name'] ?? 'H', 0, 1)
+                                                ) ?>
+                                            </div>
 
+                                            <span class="student-name">
+                                                <?= htmlspecialchars($s['student_name'] ?? 'N/A') ?>
+                                            </span>
 
-                            <!-- HỌC VIÊN -->
-                            <td>
+                                        </div>
 
-                                <div class="d-flex align-items-center gap-2">
+                                    </td>
 
-                                    <div
-                                        class="bg-primary text-white rounded-circle d-flex justify-content-center align-items-center"
-                                        style="width:35px;height:35px;font-weight:bold;"
-                                    >
-                                        <?= htmlspecialchars(
-                                            mb_substr($s['student_name'] ?? 'H', 0, 1)
-                                        ) ?>
-                                    </div>
 
-                                    <span class="fw-bold text-dark">
-                                        <?= htmlspecialchars($s['student_name'] ?? 'N/A') ?>
-                                    </span>
+                                    <!-- CHỦ ĐỀ -->
+                                    <td>
+                                        <span class="topic-label">
+                                            <?= htmlspecialchars($s['topic'] ?? 'N/A') ?>
+                                        </span>
+                                    </td>
 
-                                </div>
 
-                            </td>
+                                    <!-- ĐIỂM AI -->
+                                    <td class="text-center">
 
+                                        <?php if ($hasScore): ?>
 
-                            <!-- CHỦ ĐỀ -->
-                            <td>
+                                            <?php
+                                            $scoreVal = (float)$s['score'];
 
-                                <span
-                                    class="badge bg-light text-dark border px-2 py-1"
-                                    style="font-size:0.85rem;"
-                                >
-                                    <?= htmlspecialchars($s['topic'] ?? 'N/A') ?>
-                                </span>
+                                            $badgeClass = ($scoreVal >= 5.0)
+                                                ? 'status-graded'
+                                                : 'status-danger';
+                                            ?>
 
-                            </td>
+                                            <span class="status-badge <?= $badgeClass ?>">
+                                                <?= number_format($scoreVal, 1) ?>/10
+                                            </span>
 
+                                        <?php else: ?>
 
-                            <!-- ĐIỂM -->
-                            <td>
+                                            <span class="status-badge status-pending">
+                                                <i class="fas fa-clock"></i>
+                                                Chưa chấm
+                                            </span>
 
-                                <?php if ($hasScore): ?>
+                                        <?php endif; ?>
 
-                                    <?php
+                                    </td>
 
-                                    $scoreVal = (float)$s['score'];
 
-                                    $badgeClass = ($scoreVal >= 5.0)
-                                        ? 'status-graded'
-                                        : 'status-danger';
+                                    <!-- HÀNH ĐỘNG -->
+                                    <td>
 
-                                    ?>
+                                        <div class="action-group">
 
-                                    <span class="status-badge <?= $badgeClass ?>">
+                                            <a
+                                                href="../hoc_vien/ket_qua.php?id=<?= (int)$s['id'] ?>"
+                                                class="btn-view"
+                                            >
+                                                <i class="fas fa-eye"></i>
+                                                Xem chi tiết
+                                            </a>
 
-                                        <?= number_format($scoreVal, 1) ?>/10
 
-                                    </span>
+                                            <?php if ($isPublished): ?>
 
-                                <?php else: ?>
+                                                <span class="status-badge status-published">
+                                                    <i class="fas fa-check-circle"></i>
+                                                    Đã công bố
+                                                </span>
 
-                                    <span class="status-badge status-pending">
+                                            <?php elseif ($isManualEdited): ?>
 
-                                        <i class="fas fa-clock"></i>
+                                                <span class="status-badge status-edited">
+                                                    <i class="fas fa-user-edit"></i>
+                                                    Đã chỉnh sửa
+                                                </span>
 
-                                        Chưa chấm
+                                            <?php else: ?>
 
-                                    </span>
+                                                <button
+                                                    type="button"
+                                                    class="btn-regrade"
+                                                    onclick="chamLaiAI(<?= (int)$s['id'] ?>, this)"
+                                                >
+                                                    <i class="fas fa-rotate me-1"></i>
+                                                    <?= $hasScore ? 'Chấm lại AI' : 'Chấm AI' ?>
+                                                </button>
 
-                                <?php endif; ?>
+                                            <?php endif; ?>
 
-                            </td>
+                                        </div>
 
+                                    </td>
 
-                            <!-- HÀNH ĐỘNG -->
-                            <td>
+                                </tr>
 
-                                <a
-                                    href="../hoc_vien/ket_qua.php?id=<?= (int)$s['id'] ?>"
-                                    class="btn btn-view"
-                                >
+                            <?php endforeach; ?>
 
-                                    <i class="fas fa-eye me-1"></i>
+                        <?php endif; ?>
 
-                                    Xem chi tiết
+                        </tbody>
 
-                                </a>
+                    </table>
 
+                </div>
 
-                                <?php if ($isPublished): ?>
-
-                                    <span class="badge bg-success ms-1">
-                                        <i class="fas fa-check-circle me-1"></i>
-                                        Đã công bố
-                                    </span>
-
-                                <?php elseif ($isManualEdited): ?>
-
-                                    <span class="badge bg-secondary ms-1">
-                                        <i class="fas fa-user-edit me-1"></i>
-                                        Đã chỉnh sửa
-                                    </span>
-
-                                <?php else: ?>
-
-                                    <button
-                                        type="button"
-                                        class="btn btn-warning btn-sm fw-bold ms-1 btn-regrade"
-                                        onclick="chamLaiAI(<?= (int)$s['id'] ?>, this)"
-                                    >
-
-                                        <i class="fas fa-rotate me-1"></i>
-
-                                        <?= $hasScore ? 'Chấm lại AI' : 'Chấm AI' ?>
-
-                                    </button>
-
-                                <?php endif; ?>
-
-                            </td>
-
-                        </tr>
-
-                    <?php endforeach; ?>
-
-                <?php endif; ?>
-
-                </tbody>
-
-            </table>
+            </div>
 
         </div>
 

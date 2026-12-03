@@ -43,7 +43,13 @@ if (($user['role'] ?? '') === 'teacher') {
 $baseUrl = '/Edura/public';
 
 $logoutPath = $baseUrl . '/dang_xuat.php';
-$homePath = $baseUrl . '/trang_chu.php';
+
+// Phân chia trang chủ theo vai trò
+if (($user['role'] ?? '') === 'admin') {
+    $homePath = $baseUrl . '/admin/index.php';
+} else {
+    $homePath = $baseUrl . '/trang_chu.php';
+}
 ?>
 
 <!-- =====================================================

@@ -19,10 +19,9 @@ function e($value): string
 }
 
 // =====================================================
-// 1. PHÂN QUYỀN VÀ LẤY DANH SÁCH HỌC PHẦN, CHỦ ĐỀ
+// 1. PHÂN QUYỀN VÀ LẤY DANH SÁCH HỌC PHẦN
 // =====================================================
 
-$availableTopics = [];
 $availableCourses = [];
 $teacherTopics = [];
 
@@ -38,17 +37,6 @@ if ($isAdmin) {
     ");
 
     $availableCourses = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    // Admin xem được tất cả chủ đề
-    $stmt = $db->query("
-        SELECT DISTINCT topic
-        FROM questions
-        WHERE topic IS NOT NULL
-          AND TRIM(topic) != ''
-        ORDER BY topic
-    ");
-
-    $availableTopics = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
 } else {
 
@@ -74,17 +62,6 @@ if ($isAdmin) {
             array_fill(0, count($teacherTopics), '?')
         );
 
-        $stmt = $db->prepare("
-            SELECT DISTINCT topic
-            FROM questions
-            WHERE topic IN ($placeholders)
-            ORDER BY topic
-        ");
-
-        $stmt->execute($teacherTopics);
-
-        $availableTopics = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
         // Chỉ hiển thị học phần có câu hỏi thuộc chủ đề được phân công
         $stmt = $db->prepare("
             SELECT DISTINCT
@@ -107,10 +84,9 @@ if ($isAdmin) {
 $canViewStats = $isAdmin || !empty($teacherTopics);
 
 // =====================================================
-// 2. LẤY BỘ LỌC
+// 2. LẤY BỘ LỌC HỌC PHẦN
 // =====================================================
 
-// Học phần được chọn
 $selectedCourseId = isset($_GET['course_id'])
     ? (int)$_GET['course_id']
     : 0;
@@ -120,21 +96,12 @@ $validCourseIds = array_map(
     array_column($availableCourses, 'id')
 );
 
+// Kiểm tra học phần có hợp lệ và thuộc quyền xem hay không
 if (
     $selectedCourseId !== 0 &&
     !in_array($selectedCourseId, $validCourseIds, true)
 ) {
     $selectedCourseId = 0;
-}
-
-// Chủ đề được chọn
-$selectedTopic = trim($_GET['topic'] ?? '');
-
-if (
-    $selectedTopic !== '' &&
-    !in_array($selectedTopic, $availableTopics, true)
-) {
-    $selectedTopic = '';
 }
 
 // =====================================================
@@ -165,18 +132,13 @@ if (!$isAdmin) {
     }
 }
 
-// Điều kiện lọc học phần và chủ đề
+// Chỉ lọc theo học phần
 $filterSql = '';
 $filterParams = [];
 
 if ($selectedCourseId > 0) {
     $filterSql .= " AND q.course_id = ? ";
     $filterParams[] = $selectedCourseId;
-}
-
-if ($selectedTopic !== '') {
-    $filterSql .= " AND q.topic = ? ";
-    $filterParams[] = $selectedTopic;
 }
 
 // Tham số dùng chung cho các truy vấn
@@ -551,7 +513,7 @@ if ($canViewStats) {
 
     <div class="main-content">
 
-        <!-- TIÊU ĐỀ VÀ BỘ LỌC -->
+        <!-- TIÊU ĐỀ VÀ BỘ LỌC HỌC PHẦN -->
 
         <div class="card stat-card mb-4">
             <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3 p-4">
@@ -571,7 +533,7 @@ if ($canViewStats) {
                         name="course_id"
                         class="form-select border-primary"
                         onchange="this.form.submit()"
-                        style="min-width: 220px;"
+                        style="min-width: 260px;"
                     >
                         <option value="0">Tất cả học phần</option>
 
@@ -582,29 +544,6 @@ if ($canViewStats) {
                             >
                                 <?= e($course['course_name']) ?>
                                 (<?= e($course['course_code']) ?>)
-                            </option>
-                        <?php endforeach; ?>
-
-                    </select>
-
-                    <label class="fw-bold text-nowrap mb-0">
-                        Chủ đề:
-                    </label>
-
-                    <select
-                        name="topic"
-                        class="form-select border-primary"
-                        onchange="this.form.submit()"
-                        style="min-width: 220px;"
-                    >
-                        <option value="">Tất cả chủ đề</option>
-
-                        <?php foreach ($availableTopics as $topic): ?>
-                            <option
-                                value="<?= e($topic) ?>"
-                                <?= $selectedTopic === $topic ? 'selected' : '' ?>
-                            >
-                                <?= e($topic) ?>
                             </option>
                         <?php endforeach; ?>
 
