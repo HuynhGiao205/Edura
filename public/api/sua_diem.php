@@ -105,7 +105,18 @@ $allowedLevels = [
     }
 
     $newScore = (float)$scoreInput;
-
+    // Tự động xác định xếp loại theo điểm mới.
+if ($newScore < 4.0) {
+    $newCompetencyLevel = 'Yếu';
+} elseif ($newScore < 5.5) {
+    $newCompetencyLevel = 'Trung bình';
+} elseif ($newScore < 7.0) {
+    $newCompetencyLevel = 'Khá';
+} elseif ($newScore < 8.5) {
+    $newCompetencyLevel = 'Giỏi';
+} else {
+    $newCompetencyLevel = 'Xuất sắc';
+}
     if (
         !is_finite($newScore) ||
         $newScore < 0 ||
@@ -194,24 +205,20 @@ if ($user['role'] === 'teacher') {
     // ==========================================
     // 5. CẬP NHẬT ĐIỂM GIÁO VIÊN
     // ==========================================
+$stmt = $db->prepare("
+    UPDATE evaluations
+    SET
+        score = ?,
+        feedback = ?,
+        competency_level = ?,
+        is_manual_edited = 1
+    WHERE id = ?
+      AND is_published = 0
+");
 
-    $stmt = $db->prepare("
-        UPDATE evaluations
-SET
-    score = ?,
-    feedback = ?,
-    competency_level = CASE
-        WHEN ? = '' THEN competency_level
-        ELSE ?
-    END,
-    is_manual_edited = 1
-WHERE id = ?
-    ");
-
-    $stmt->execute([
+$stmt->execute([
     $newScore,
     $newFeedback,
-    $newCompetencyLevel,
     $newCompetencyLevel,
     $evalId
 ]);
@@ -274,7 +281,7 @@ WHERE id = ?
     );
 
     traJSON(500, [
-        'success' => false,
-        'error' => $e->getMessage()
-    ]);
+    'success' => false,
+    'error' => 'Có lỗi xảy ra khi cập nhật điểm. Vui lòng thử lại.'
+]);
 }

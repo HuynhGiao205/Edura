@@ -892,19 +892,12 @@ if (editScoreForm) {
 
         const feedback =
             document.getElementById('edit_feedback').value;
-
-        const competencyLevel =
-            document.getElementById('edit_competency_level').value;
-
-
+            
         const formData = new URLSearchParams();
 
         formData.append('eval_id', evalId);
         formData.append('score', score);
         formData.append('feedback', feedback);
-        formData.append('competency_level', competencyLevel);
-
-
         try {
 
             const res = await callAPI(

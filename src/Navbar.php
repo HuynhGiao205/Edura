@@ -1,59 +1,95 @@
+
 <?php
-// Nếu file Navbar được gọi ở nơi chưa có biến $user, ta tự động lấy từ Auth
+// =====================================================
+// 1. KIỂM TRA VÀ NẠP AUTH
+// =====================================================
 if (!class_exists('Auth')) {
     require_once __DIR__ . '/Auth.php';
 }
-if (!isset($user)) {
+
+// Lấy thông tin người dùng nếu chưa được truyền vào
+if (!isset($user) || !is_array($user)) {
     $user = Auth::user();
 }
 
-// Lấy chữ cái đầu tiên của tên để làm Avatar
-$firstLetter = mb_substr($user['full_name'] ?? 'U', 0, 1, 'UTF-8');
-$roleName = ($user['role'] === 'teacher') ? 'TEACHER' : (($user['role'] === 'admin') ? 'ADMIN' : 'STUDENT');
+// Nếu chưa đăng nhập thì không hiển thị Navbar
+if (!$user) {
+    header('Location: /Edura/public/dang_nhap.php');
+    exit;
+}
 
-// SỬA LỖI TẠI ĐÂY: Chỉ lùi 1 cấp (../) là tới thư mục public
-$isSubDir = (strpos($_SERVER['PHP_SELF'], 'giao_vien') !== false || strpos($_SERVER['PHP_SELF'], 'hoc_vien') !== false);
+// =====================================================
+// 2. THÔNG TIN NGƯỜI DÙNG
+// =====================================================
+$firstLetter = mb_substr(
+    $user['full_name'] ?? 'U',
+    0,
+    1,
+    'UTF-8'
+);
 
-$logoutPath = $isSubDir ? '../dang_xuat.php' : 'dang_xuat.php';
-$homePath = $isSubDir ? '../index.php' : 'index.php';
+$roleName = 'STUDENT';
+
+if (($user['role'] ?? '') === 'teacher') {
+    $roleName = 'TEACHER';
+} elseif (($user['role'] ?? '') === 'admin') {
+    $roleName = 'ADMIN';
+}
+
+// =====================================================
+// 3. ĐƯỜNG DẪN CỐ ĐỊNH
+// Không phụ thuộc trang đang nằm trong thư mục nào
+// =====================================================
+$baseUrl = '/Edura/public';
+
+$logoutPath = $baseUrl . '/dang_xuat.php';
+$homePath = $baseUrl . '/trang_chu.php';
 ?>
-<!-- Nhúng Font chữ chuẩn SaaS -->
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<!-- =====================================================
+     4. FONT CHỮ
+===================================================== -->
+<link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+>
 
 <style>
     /* ====================================================
-       BỘ CSS TOÀN CỤC (Áp dụng cho mọi trang gọi Navbar này)
-       ==================================================== */
+       CSS TOÀN CỤC
+    ==================================================== */
+
     body {
         font-family: 'Plus Jakarta Sans', sans-serif !important;
         background-color: #f4f7f6 !important;
         color: #1e293b;
     }
-    
-    /* Cấu trúc Layout chuẩn (Sửa lỗi trắng trang) */
-    .wrapper { 
-        display: flex; 
-        width: 100%; 
-        min-height: calc(100vh - 64px); 
+
+    .wrapper {
+        display: flex;
+        width: 100%;
+        min-height: calc(100vh - 64px);
     }
-    .main-content { 
-        flex: 1; /* Quan trọng: Giúp nội dung chiếm toàn bộ khoảng trống còn lại */
-        padding: 30px 40px; 
-        overflow-x: auto; 
+
+    .main-content {
+        flex: 1;
+        padding: 30px 40px;
+        overflow-x: auto;
     }
-    
-    /* Làm đẹp thẻ Card */
+
+    /* Card */
     .card {
         border: none !important;
         border-radius: 16px !important;
         box-shadow: 0 5px 20px rgba(0,0,0,0.04) !important;
         transition: all 0.3s ease;
     }
-    
-    /* Làm đẹp Bảng (Table) */
+
+    /* Table */
     .table {
         margin-bottom: 0;
     }
+
     .table thead th {
         background-color: #f8fafc !important;
         color: #64748b !important;
@@ -63,13 +99,14 @@ $homePath = $isSubDir ? '../index.php' : 'index.php';
         letter-spacing: 0.5px;
         border-bottom: 2px solid #e2e8f0 !important;
     }
+
     .table-hover tbody tr:hover {
         background-color: #f8fafc !important;
         transform: scale(1.002);
         transition: all 0.2s;
     }
-    
-    /* Làm đẹp Nút bấm (Button) */
+
+    /* Button */
     .btn-primary {
         background: linear-gradient(135deg, #4e54c8, #8f94fb) !important;
         border: none !important;
@@ -78,14 +115,16 @@ $homePath = $isSubDir ? '../index.php' : 'index.php';
         padding: 8px 20px !important;
         box-shadow: 0 4px 10px rgba(78, 84, 200, 0.2);
     }
+
     .btn-primary:hover {
         transform: translateY(-2px);
         box-shadow: 0 6px 15px rgba(78, 84, 200, 0.3);
     }
 
     /* ====================================================
-       CSS RIÊNG CHO NAVBAR
-       ==================================================== */
+       NAVBAR
+    ==================================================== */
+
     .navbar-custom {
         background: linear-gradient(135deg, #4e54c8, #8f94fb);
         padding: 12px 24px;
@@ -93,7 +132,7 @@ $homePath = $isSubDir ? '../index.php' : 'index.php';
         z-index: 1030;
         height: 64px;
     }
-    
+
     .navbar-brand-custom {
         color: #fff !important;
         font-weight: 800;
@@ -102,32 +141,34 @@ $homePath = $isSubDir ? '../index.php' : 'index.php';
         align-items: center;
         gap: 10px;
         letter-spacing: 0.5px;
+        text-decoration: none;
     }
-    
+
     .user-profile {
         display: flex;
         align-items: center;
         gap: 15px;
         color: #fff;
     }
-    
+
     .user-info {
         text-align: right;
         line-height: 1.2;
     }
-    
+
     .user-name {
         font-weight: 700;
         font-size: 0.95rem;
     }
-    
+
     .user-role {
         font-size: 0.75rem;
         opacity: 0.8;
         text-transform: uppercase;
         letter-spacing: 1px;
     }
-    
+
+    /* Avatar */
     .avatar-circle {
         width: 40px;
         height: 40px;
@@ -141,7 +182,8 @@ $homePath = $isSubDir ? '../index.php' : 'index.php';
         font-size: 1.2rem;
         box-shadow: 0 2px 8px rgba(0,0,0,0.15);
     }
-    
+
+    /* Nút đăng xuất */
     .btn-logout {
         color: #fff;
         border: 2px solid rgba(255, 255, 255, 0.5);
@@ -155,49 +197,100 @@ $homePath = $isSubDir ? '../index.php' : 'index.php';
         transition: all 0.3s ease;
         text-decoration: none;
     }
-    
+
     .btn-logout:hover {
         background-color: #fff;
         color: #4e54c8;
         border-color: #fff;
     }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+        .main-content {
+            padding: 20px 15px;
+        }
+
+        .navbar-custom {
+            padding: 10px 15px;
+        }
+    }
 </style>
 
-<!-- Thanh Navbar -->
+<!-- =====================================================
+     5. THANH NAVBAR
+===================================================== -->
 <nav class="navbar navbar-expand-lg navbar-custom sticky-top">
     <div class="container-fluid">
-        <!-- Logo / Brand (Đã sửa đường dẫn) -->
-        <a class="navbar-brand navbar-brand-custom" href="<?= $homePath ?>">
-            <i class="fas fa-graduation-cap fa-lg"></i> EDURA AI
+
+        <!-- Logo -->
+        <a
+            class="navbar-brand navbar-brand-custom"
+            href="<?= htmlspecialchars($homePath, ENT_QUOTES, 'UTF-8') ?>"
+        >
+            <i class="fas fa-graduation-cap fa-lg"></i>
+            EDURA AI
         </a>
-        
-        <!-- Nút Toggle cho Mobile -->
-        <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-            <span class="navbar-toggler-icon" style="filter: invert(1);"></span>
+
+        <!-- Toggle Mobile -->
+        <button
+            class="navbar-toggler border-0 shadow-none"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#navbarNav"
+            aria-controls="navbarNav"
+            aria-expanded="false"
+            aria-label="Mở menu"
+        >
+            <span
+                class="navbar-toggler-icon"
+                style="filter: invert(1);"
+            ></span>
         </button>
 
-        <!-- Thông tin User & Đăng xuất -->
-        <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <!-- Thông tin người dùng -->
+        <div
+            class="collapse navbar-collapse justify-content-end"
+            id="navbarNav"
+        >
             <div class="user-profile mt-3 mt-lg-0">
-                
-                <!-- Tên và Role -->
+
+                <!-- Tên và quyền -->
                 <div class="user-info d-none d-sm-block">
-                    <div class="user-name"><?= htmlspecialchars($user['full_name'] ?? 'Người dùng') ?></div>
-                    <div class="user-role"><?= $roleName ?></div>
-                </div>
-                
-                <!-- Avatar -->
-                <div class="avatar-circle">
-                    <?= mb_strtoupper($firstLetter) ?>
+                    <div class="user-name">
+                        <?= htmlspecialchars(
+                            $user['full_name'] ?? 'Người dùng',
+                            ENT_QUOTES,
+                            'UTF-8'
+                        ) ?>
+                    </div>
+
+                    <div class="user-role">
+                        <?= htmlspecialchars($roleName, ENT_QUOTES, 'UTF-8') ?>
+                    </div>
                 </div>
 
-                <!-- Nút Đăng xuất (Đã sửa đường dẫn) -->
+                <!-- Avatar -->
+                <div class="avatar-circle">
+                    <?= htmlspecialchars(
+                        mb_strtoupper($firstLetter, 'UTF-8'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>
+                </div>
+
+                <!-- Đăng xuất -->
                 <div class="ms-2 ms-lg-4">
-                    <a href="<?= $logoutPath ?>" class="btn-logout">
-                        <i class="fas fa-sign-out-alt"></i> <span class="d-none d-md-inline">Đăng xuất</span>
+                    <a
+                        href="<?= htmlspecialchars($logoutPath, ENT_QUOTES, 'UTF-8') ?>"
+                        class="btn-logout"
+                    >
+                        <i class="fas fa-sign-out-alt"></i>
+                        <span class="d-none d-md-inline">
+                            Đăng xuất
+                        </span>
                     </a>
                 </div>
-                
+
             </div>
         </div>
     </div>

@@ -52,6 +52,77 @@ class DanhGiaAgent {
     }
 
     /**
+ * Tính điểm tổng hợp theo trọng số các tiêu chí.
+ * Chuẩn hóa điểm từng tiêu chí về thang điểm 10.
+ */
+private function tinhDiemTongHop($criteria, $criteriaResults)
+{
+    if (empty($criteria)) {
+        return null;
+    }
+
+    $tongDiemCoTrongSo = 0;
+    $tongTrongSo = 0;
+
+    foreach ($criteria as $item) {
+        $id = (int)$item['criteria_id'];
+        $maxScore = (float)$item['max_score'];
+        $weight = (float)$item['weight'];
+
+        if ($maxScore <= 0 || $weight <= 0) {
+            throw new RuntimeException(
+                "Điểm tối đa hoặc trọng số tiêu chí không hợp lệ: " . $id
+            );
+        }
+
+        if (!isset($criteriaResults[$id])) {
+            throw new RuntimeException(
+                "Thiếu kết quả đánh giá tiêu chí: " . $id
+            );
+        }
+
+        $score = (float)$criteriaResults[$id]['score'];
+
+        // Chuẩn hóa điểm tiêu chí về thang điểm 10.
+        $normalizedScore = ($score / $maxScore) * 10;
+
+        $tongDiemCoTrongSo += $normalizedScore * $weight;
+        $tongTrongSo += $weight;
+    }
+
+    if ($tongTrongSo <= 0) {
+        throw new RuntimeException(
+            "Tổng trọng số tiêu chí không hợp lệ."
+        );
+    }
+
+    return round($tongDiemCoTrongSo / $tongTrongSo, 2);
+}
+
+/**
+ * Xác định mức năng lực dựa trên điểm tổng hợp.
+ */
+private function xacDinhMucNangLuc($score)
+{
+    if ($score < 4.0) {
+        return 'Yếu';
+    }
+
+    if ($score < 5.5) {
+        return 'Trung bình';
+    }
+
+    if ($score < 7.0) {
+        return 'Khá';
+    }
+
+    if ($score < 8.5) {
+        return 'Giỏi';
+    }
+
+    return 'Xuất sắc';
+}
+    /**
      * Tool 2: Lấy tiêu chí đánh giá gắn với câu hỏi.
      */
     private function tool_layTieuChiDanhGia($questionId) {
@@ -242,13 +313,18 @@ public function evaluate(
 
         // Không có tiêu chí thì trả kết quả như bình thường.
         if (empty($criteria)) {
-            return [
-                'score' => (float)$data['score'],
-                'competency_level' => $data['competency_level'],
-                'feedback' => $data['feedback'],
-                'criteria_results' => []
-            ];
-        }
+    $score = round(
+        max(0, min(10, (float)$data['score'])),
+        2
+    );
+
+    return [
+        'score' => $score,
+        'competency_level' => $this->xacDinhMucNangLuc($score),
+        'feedback' => $data['feedback'],
+        'criteria_results' => []
+    ];
+}
 
         // Lập danh sách ID tiêu chí hợp lệ.
         $criteriaMap = [];
@@ -420,12 +496,21 @@ public function evaluate(
             $finalResults[] = $resultMap[$id];
         }
 
-        return [
-            'score' => max(0, min(10, (float)$data['score'])),
-            'competency_level' => $data['competency_level'],
-            'feedback' => $data['feedback'],
-            'criteria_results' => $finalResults
-        ];
+        // Tính điểm tổng hợp bằng công thức trọng số.
+$score = $this->tinhDiemTongHop(
+    $criteria,
+    $resultMap
+);
+
+// Xác định mức năng lực theo điểm tổng hợp.
+$competencyLevel = $this->xacDinhMucNangLuc($score);
+
+return [
+    'score' => $score,
+    'competency_level' => $competencyLevel,
+    'feedback' => $data['feedback'],
+    'criteria_results' => $finalResults
+];
 
     } catch (Exception $e) {
 

@@ -70,7 +70,7 @@ try {
 
     $db = getDB();
 
-    // 6. Kiểm tra bài kiểm tra tồn tại và lấy chủ đề
+    // 6. Kiểm tra bài kiểm tra tồn tại
     $questionStmt = $db->prepare("
         SELECT id, topic
         FROM questions
@@ -118,10 +118,27 @@ try {
         }
     }
 
-    // 8. Đếm bài nộp hợp lệ chưa được chấm
-    // Bài bị hủy được loại khỏi điều kiện công bố.
-    $pendingStmt = $db->prepare("
-        SELECT COUNT(*)
+    // 8. Bắt đầu transaction
+    $db->beginTransaction();
+
+    // Khóa bản ghi câu hỏi để tránh hai yêu cầu công bố
+    // cùng xử lý đồng thời một bài kiểm tra.
+    $lockQuestion = $db->prepare("
+        SELECT id
+        FROM questions
+        WHERE id = ?
+        FOR UPDATE
+    ");
+    $lockQuestion->execute([$questionId]);
+
+    // 9. Lấy và khóa các bài nộp hợp lệ cùng kết quả đánh giá
+    // Bài bị hủy không được đưa vào danh sách.
+    $submissionStmt = $db->prepare("
+        SELECT
+            s.id AS submission_id,
+            e.id AS evaluation_id,
+            e.score,
+            e.is_published
         FROM submissions s
         LEFT JOIN evaluations e
             ON e.submission_id = s.id
@@ -130,49 +147,49 @@ try {
               s.answer_text IS NULL
               OR s.answer_text NOT LIKE '%BÀI THI BỊ HỦY%'
           )
-          AND (
-              e.id IS NULL
-              OR e.score IS NULL
-          )
+        ORDER BY s.id
+        FOR UPDATE
     ");
 
-    $pendingStmt->execute([$questionId]);
-    $pendingCount = (int)$pendingStmt->fetchColumn();
+    $submissionStmt->execute([$questionId]);
+    $submissions = $submissionStmt->fetchAll(PDO::FETCH_ASSOC);
 
+    $pendingCount = 0;
+    $validCount = 0;
+
+    foreach ($submissions as $submission) {
+        // Chưa có kết quả hoặc chưa có điểm
+        if (
+            $submission['evaluation_id'] === null ||
+            $submission['score'] === null
+        ) {
+            $pendingCount++;
+        } else {
+            $validCount++;
+        }
+    }
+
+    // 10. Không cho công bố nếu còn bài chưa chấm
     if ($pendingCount > 0) {
+        $db->rollBack();
+
         traJSON(400, [
             'success' => false,
             'error' => "Còn {$pendingCount} bài làm hợp lệ chưa được chấm. Vui lòng chấm đủ trước khi công bố."
         ]);
     }
 
-    // 9. Đếm số bài hợp lệ đã có kết quả
-    $validStmt = $db->prepare("
-        SELECT COUNT(*)
-        FROM submissions s
-        INNER JOIN evaluations e
-            ON e.submission_id = s.id
-        WHERE s.question_id = ?
-          AND (
-              s.answer_text IS NULL
-              OR s.answer_text NOT LIKE '%BÀI THI BỊ HỦY%'
-          )
-          AND e.score IS NOT NULL
-    ");
-
-    $validStmt->execute([$questionId]);
-    $validCount = (int)$validStmt->fetchColumn();
-
+    // 11. Kiểm tra có kết quả hợp lệ hay không
     if ($validCount === 0) {
+        $db->rollBack();
+
         traJSON(400, [
             'success' => false,
             'error' => 'Bài kiểm tra chưa có kết quả hợp lệ để công bố.'
         ]);
     }
 
-    // 10. Công bố tất cả kết quả trong một giao dịch
-    $db->beginTransaction();
-
+    // 12. Công bố các kết quả chưa được công bố
     $update = $db->prepare("
         UPDATE evaluations e
         INNER JOIN submissions s
@@ -190,13 +207,23 @@ try {
     ");
 
     $update->execute([$questionId]);
+
+    // Số kết quả thực sự được cập nhật
     $publishedCount = $update->rowCount();
 
+    // 13. Hoàn tất transaction
     $db->commit();
+
+    if ($publishedCount > 0) {
+        $message = "Đã công bố kết quả cho {$publishedCount} bài làm.";
+    } else {
+        $message = 'Tất cả kết quả hợp lệ đã được công bố trước đó.';
+    }
 
     traJSON(200, [
         'success' => true,
-        'message' => "Đã công bố kết quả cho {$validCount} bài làm hợp lệ.",
+        'message' => $message,
+        'valid_count' => $validCount,
         'published_count' => $publishedCount
     ]);
 

@@ -1,205 +1,994 @@
+
 <?php
 require __DIR__ . '/../../config/database.php';
 require __DIR__ . '/../../src/Auth.php';
 
 Auth::require();
-if (!in_array(Auth::user()['role'], ['teacher', 'admin'])) {
-    die("Bạn không có quyền truy cập trang này.");
-}
 
 $user = Auth::user();
 
-// 1. Lấy danh sách chuyên môn của giảng viên
-$stmtUser = getDB()->prepare("SELECT department FROM users WHERE id = ?");
-$stmtUser->execute([$user['id']]);
-$teacherDept = trim((string)$stmtUser->fetchColumn());
-$topics = array_filter(array_map('trim', preg_split('/[,;]/', $teacherDept)));
+if (!in_array($user['role'], ['teacher', 'admin'], true)) {
+    die("Bạn không có quyền truy cập trang này.");
+}
 
-// 2. Lấy danh sách các môn học thực sự có câu hỏi (để làm dropdown)
+$db = getDB();
+
+function e($value): string
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+}
+
+// =====================================================
+// 1. PHÂN QUYỀN VÀ LẤY DANH SÁCH HỌC PHẦN, CHỦ ĐỀ
+// =====================================================
+
 $availableTopics = [];
-if ($user['role'] === 'admin' || empty($topics)) {
-    $stmtT = getDB()->query("SELECT DISTINCT topic FROM questions WHERE topic IS NOT NULL AND topic != ''");
-    $availableTopics = $stmtT->fetchAll(PDO::FETCH_COLUMN);
+$availableCourses = [];
+$teacherTopics = [];
+
+$isAdmin = $user['role'] === 'admin';
+
+if ($isAdmin) {
+
+    // Admin xem được tất cả học phần
+    $stmt = $db->query("
+        SELECT id, course_code, course_name
+        FROM courses
+        ORDER BY course_name
+    ");
+
+    $availableCourses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // Admin xem được tất cả chủ đề
+    $stmt = $db->query("
+        SELECT DISTINCT topic
+        FROM questions
+        WHERE topic IS NOT NULL
+          AND TRIM(topic) != ''
+        ORDER BY topic
+    ");
+
+    $availableTopics = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
 } else {
-    $inQuery = implode(',', array_fill(0, count($topics), '?'));
-    $stmtT = getDB()->prepare("SELECT DISTINCT topic FROM questions WHERE topic IN ($inQuery)");
-    $stmtT->execute($topics);
-    $availableTopics = $stmtT->fetchAll(PDO::FETCH_COLUMN);
+
+    // Lấy các chủ đề được phân công cho giảng viên
+    $stmt = $db->prepare("
+        SELECT department
+        FROM users
+        WHERE id = ?
+    ");
+
+    $stmt->execute([$user['id']]);
+
+    $teacherDept = trim((string)$stmt->fetchColumn());
+
+    $teacherTopics = array_values(array_filter(
+        array_map('trim', preg_split('/[,;]/', $teacherDept))
+    ));
+
+    if (!empty($teacherTopics)) {
+
+        $placeholders = implode(
+            ',',
+            array_fill(0, count($teacherTopics), '?')
+        );
+
+        $stmt = $db->prepare("
+            SELECT DISTINCT topic
+            FROM questions
+            WHERE topic IN ($placeholders)
+            ORDER BY topic
+        ");
+
+        $stmt->execute($teacherTopics);
+
+        $availableTopics = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        // Chỉ hiển thị học phần có câu hỏi thuộc chủ đề được phân công
+        $stmt = $db->prepare("
+            SELECT DISTINCT
+                c.id,
+                c.course_code,
+                c.course_name
+            FROM courses c
+            JOIN questions q ON q.course_id = c.id
+            WHERE q.topic IN ($placeholders)
+            ORDER BY c.course_name
+        ");
+
+        $stmt->execute($teacherTopics);
+
+        $availableCourses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
 
-// 3. Xác định môn học đang được chọn để xem thống kê
-$selectedTopic = $_GET['topic'] ?? ($availableTopics[0] ?? '');
-if (!in_array($selectedTopic, $availableTopics)) {
-    $selectedTopic = $availableTopics[0] ?? '';
+// Kiểm tra quyền xem thống kê
+$canViewStats = $isAdmin || !empty($teacherTopics);
+
+// =====================================================
+// 2. LẤY BỘ LỌC
+// =====================================================
+
+// Học phần được chọn
+$selectedCourseId = isset($_GET['course_id'])
+    ? (int)$_GET['course_id']
+    : 0;
+
+$validCourseIds = array_map(
+    'intval',
+    array_column($availableCourses, 'id')
+);
+
+if (
+    $selectedCourseId !== 0 &&
+    !in_array($selectedCourseId, $validCourseIds, true)
+) {
+    $selectedCourseId = 0;
 }
 
-// 4. Lấy dữ liệu thống kê của môn học được chọn
+// Chủ đề được chọn
+$selectedTopic = trim($_GET['topic'] ?? '');
+
+if (
+    $selectedTopic !== '' &&
+    !in_array($selectedTopic, $availableTopics, true)
+) {
+    $selectedTopic = '';
+}
+
+// =====================================================
+// 3. TẠO ĐIỀU KIỆN LỌC DÙNG CHUNG
+// =====================================================
+
+// Điều kiện giới hạn chủ đề của giảng viên
+$scopeSql = '';
+$scopeParams = [];
+
+if (!$isAdmin) {
+
+    if (!empty($teacherTopics)) {
+
+        $placeholders = implode(
+            ',',
+            array_fill(0, count($teacherTopics), '?')
+        );
+
+        $scopeSql = " AND q.topic IN ($placeholders) ";
+
+        $scopeParams = $teacherTopics;
+
+    } else {
+
+        // Không có chủ đề được phân công thì không xem được dữ liệu
+        $scopeSql = " AND 1 = 0 ";
+    }
+}
+
+// Điều kiện lọc học phần và chủ đề
+$filterSql = '';
+$filterParams = [];
+
+if ($selectedCourseId > 0) {
+    $filterSql .= " AND q.course_id = ? ";
+    $filterParams[] = $selectedCourseId;
+}
+
+if ($selectedTopic !== '') {
+    $filterSql .= " AND q.topic = ? ";
+    $filterParams[] = $selectedTopic;
+}
+
+// Tham số dùng chung cho các truy vấn
+$queryParams = array_merge($scopeParams, $filterParams);
+
+// Loại bài thi đã bị hủy
+$validSubmissionCondition = "
+    COALESCE(s.answer_text, '') NOT LIKE '%BÀI THI BỊ HỦY%'
+";
+
+// =====================================================
+// 4. KHỞI TẠO DỮ LIỆU
+// =====================================================
+
+$totalCount = 0;
 $gradedCount = 0;
 $pendingCount = 0;
-$chartLabels = [];
-$chartData = [];
-$chartColors = [];
+$publishedCount = 0;
+$averageScore = null;
 
-if (!empty($selectedTopic)) {
-    // Đếm số bài đã chấm và chờ chấm
-    $stmtCount = getDB()->prepare("
-        SELECT 
-            SUM(CASE WHEN e.id IS NOT NULL THEN 1 ELSE 0 END) as graded,
-            SUM(CASE WHEN e.id IS NULL THEN 1 ELSE 0 END) as pending
+$officialLabels = [];
+$officialData = [];
+$officialColors = [];
+
+$analysisLabels = [];
+$analysisData = [];
+$analysisColors = [];
+
+$criteriaStats = [];
+$outcomeStats = [];
+
+$colorMap = [
+    'Xuất sắc' => '#10b981',
+    'Giỏi' => '#3b82f6',
+    'Khá' => '#f59e0b',
+    'Trung bình' => '#f97316',
+    'Yếu' => '#ef4444',
+    'Kém' => '#dc2626',
+    'Chưa xếp loại' => '#64748b'
+];
+
+// =====================================================
+// 5. TRUY VẤN THỐNG KÊ
+// =====================================================
+
+if ($canViewStats) {
+
+    // -------------------------------------------------
+    // 5.1. TỔNG QUAN SỐ LƯỢNG BÀI NỘP
+    // -------------------------------------------------
+
+    $stmt = $db->prepare("
+        SELECT
+            COUNT(s.id) AS total_count,
+
+            SUM(
+                CASE
+                    WHEN e.id IS NOT NULL
+                     AND e.score IS NOT NULL
+                    THEN 1 ELSE 0
+                END
+            ) AS graded_count,
+
+            SUM(
+                CASE
+                    WHEN e.id IS NULL
+                      OR e.score IS NULL
+                    THEN 1 ELSE 0
+                END
+            ) AS pending_count,
+
+            SUM(
+                CASE
+                    WHEN e.is_published = 1
+                     AND e.score IS NOT NULL
+                    THEN 1 ELSE 0
+                END
+            ) AS published_count,
+
+            AVG(
+                CASE
+                    WHEN e.is_published = 1
+                     AND e.score IS NOT NULL
+                    THEN e.score
+                    ELSE NULL
+                END
+            ) AS average_score
+
         FROM submissions s
         JOIN questions q ON q.id = s.question_id
         LEFT JOIN evaluations e ON e.submission_id = s.id
-        WHERE q.topic = ?
-    ");
-    $stmtCount->execute([$selectedTopic]);
-    $counts = $stmtCount->fetch();
-    $gradedCount = $counts['graded'] ?? 0;
-    $pendingCount = $counts['pending'] ?? 0;
 
-    // Lấy dữ liệu phân loại năng lực
-    $stmtStats = getDB()->prepare("
-        SELECT e.competency_level, COUNT(*) as count
+        WHERE 1 = 1
+            $scopeSql
+            $filterSql
+            AND $validSubmissionCondition
+    ");
+
+    $stmt->execute($queryParams);
+    $counts = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    $totalCount = (int)($counts['total_count'] ?? 0);
+    $gradedCount = (int)($counts['graded_count'] ?? 0);
+    $pendingCount = (int)($counts['pending_count'] ?? 0);
+    $publishedCount = (int)($counts['published_count'] ?? 0);
+
+    $averageScore = $counts['average_score'] !== null
+        ? (float)$counts['average_score']
+        : null;
+
+    // -------------------------------------------------
+    // 5.2. PHÂN LOẠI NĂNG LỰC - KẾT QUẢ CHÍNH THỨC
+    // -------------------------------------------------
+
+    $stmt = $db->prepare("
+        SELECT
+            e.competency_level,
+            COUNT(*) AS total
+
         FROM submissions s
         JOIN questions q ON q.id = s.question_id
         JOIN evaluations e ON e.submission_id = s.id
-        WHERE q.topic = ?
+
+        WHERE 1 = 1
+            $scopeSql
+            $filterSql
+            AND e.is_published = 1
+            AND e.score IS NOT NULL
+            AND $validSubmissionCondition
+
         GROUP BY e.competency_level
+        ORDER BY total DESC
     ");
-    $stmtStats->execute([$selectedTopic]);
-    $stats = $stmtStats->fetchAll();
 
-    // Bảng màu cho biểu đồ
-    $colorMap = [
-        'Xuất sắc' => '#10b981', // Xanh lá
-        'Tốt' => '#3b82f6',      // Xanh dương
-        'Khá' => '#f59e0b',      // Vàng cam
-        'Trung bình' => '#f97316', // Cam
-        'Yếu' => '#ef4444',      // Đỏ
-        'Kém' => '#dc2626'       // Đỏ đậm
-    ];
+    $stmt->execute($queryParams);
+    $officialStats = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    foreach ($stats as $stat) {
-        $level = $stat['competency_level'] ?: 'Chưa xếp loại';
-        $chartLabels[] = $level;
-        $chartData[] = $stat['count'];
-        $chartColors[] = $colorMap[$level] ?? '#64748b'; // Màu xám nếu không khớp
+    foreach ($officialStats as $stat) {
+
+        $level = trim((string)$stat['competency_level']);
+
+        if ($level === '') {
+            $level = 'Chưa xếp loại';
+        }
+
+        $officialLabels[] = $level;
+        $officialData[] = (int)$stat['total'];
+        $officialColors[] = $colorMap[$level] ?? '#64748b';
     }
+
+    // -------------------------------------------------
+    // 5.3. PHÂN TÍCH AI - TẤT CẢ BÀI ĐÃ CHẤM
+    // -------------------------------------------------
+
+    $stmt = $db->prepare("
+        SELECT
+            e.competency_level,
+            COUNT(*) AS total
+
+        FROM submissions s
+        JOIN questions q ON q.id = s.question_id
+        JOIN evaluations e ON e.submission_id = s.id
+
+        WHERE 1 = 1
+            $scopeSql
+            $filterSql
+            AND e.score IS NOT NULL
+            AND $validSubmissionCondition
+
+        GROUP BY e.competency_level
+        ORDER BY total DESC
+    ");
+
+    $stmt->execute($queryParams);
+    $analysisStats = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($analysisStats as $stat) {
+
+        $level = trim((string)$stat['competency_level']);
+
+        if ($level === '') {
+            $level = 'Chưa xếp loại';
+        }
+
+        $analysisLabels[] = $level;
+        $analysisData[] = (int)$stat['total'];
+        $analysisColors[] = $colorMap[$level] ?? '#64748b';
+    }
+
+    // -------------------------------------------------
+    // 5.4. THỐNG KÊ THEO TIÊU CHÍ ĐÁNH GIÁ
+    // -------------------------------------------------
+
+    $stmt = $db->prepare("
+        SELECT
+            ac.id AS criteria_id,
+            ac.criteria_code,
+            ac.criteria_name,
+            ac.max_score,
+
+            COUNT(DISTINCT e.id) AS evaluation_count,
+
+            ROUND(AVG(ed.score), 2) AS average_score
+
+        FROM submissions s
+        JOIN questions q ON q.id = s.question_id
+        JOIN evaluations e ON e.submission_id = s.id
+
+        JOIN evaluation_details ed
+            ON ed.evaluation_id = e.id
+
+        JOIN assessment_criteria ac
+            ON ac.id = ed.criteria_id
+
+        WHERE 1 = 1
+            $scopeSql
+            $filterSql
+            AND e.score IS NOT NULL
+            AND $validSubmissionCondition
+
+        GROUP BY
+            ac.id,
+            ac.criteria_code,
+            ac.criteria_name,
+            ac.max_score
+
+        ORDER BY ac.criteria_code
+    ");
+
+    $stmt->execute($queryParams);
+    $criteriaStats = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // -------------------------------------------------
+    // 5.5. THỐNG KÊ THEO CHUẨN ĐẦU RA CLO
+    // -------------------------------------------------
+
+    $stmt = $db->prepare("
+        SELECT
+            co.id AS outcome_id,
+            co.outcome_code,
+            co.outcome_name,
+
+            COUNT(DISTINCT e.id) AS evaluation_count,
+
+            COUNT(DISTINCT ac.id) AS criteria_count,
+
+            ROUND(
+                AVG(
+                    (ed.score / NULLIF(ac.max_score, 0)) * 10
+                ),
+                2
+            ) AS average_score
+
+        FROM submissions s
+        JOIN questions q ON q.id = s.question_id
+        JOIN evaluations e ON e.submission_id = s.id
+
+        JOIN evaluation_details ed
+            ON ed.evaluation_id = e.id
+
+        JOIN assessment_criteria ac
+            ON ac.id = ed.criteria_id
+
+        JOIN course_outcomes co
+            ON co.id = ac.outcome_id
+
+        WHERE 1 = 1
+            $scopeSql
+            $filterSql
+            AND e.score IS NOT NULL
+            AND $validSubmissionCondition
+
+        GROUP BY
+            co.id,
+            co.outcome_code,
+            co.outcome_name
+
+        ORDER BY co.outcome_code
+    ");
+
+    $stmt->execute($queryParams);
+    $outcomeStats = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 ?>
+
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
     <title>Thống kê Năng lực - Edura AI</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <link
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+        rel="stylesheet"
+    >
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
     <style>
-        body { background-color: #f3f6f9; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; margin: 0; padding: 0; }
-        .wrapper { display: flex; width: 100%; min-height: calc(100vh - 64px); }
-        .main-content { width: 100%; padding: 40px; overflow-x: auto; }
-        .stat-card { border-radius: 12px; border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
+        body {
+            background-color: #f3f6f9;
+            font-family: 'Segoe UI', sans-serif;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+        }
+
+        .wrapper {
+            display: flex;
+            width: 100%;
+            min-height: calc(100vh - 64px);
+        }
+
+        .main-content {
+            width: 100%;
+            padding: 35px;
+            overflow-x: auto;
+        }
+
+        .stat-card {
+            border-radius: 12px;
+            border: none;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+        }
+
+        .stat-number {
+            font-size: 32px;
+            font-weight: 700;
+        }
+
+        .section-title {
+            font-weight: 700;
+            color: #253858;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 350px;
+        }
+
+        .table thead th {
+            background: #f1f5f9;
+            white-space: nowrap;
+        }
+
+        .table td {
+            vertical-align: middle;
+        }
+
+        .section-note {
+            font-size: 13px;
+            color: #64748b;
+        }
     </style>
 </head>
+
 <body>
 
-    <?php require __DIR__ . '/../../src/Navbar.php'; ?>
+<?php require __DIR__ . '/../../src/Navbar.php'; ?>
 
-    <div class="wrapper">
-        <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
-        
-        <div class="main-content">
-            
-            <!-- Bộ lọc môn học -->
-            <div class="card stat-card mb-4">
-                <div class="card-body d-flex align-items-center justify-content-between p-4">
-                    <h4 class="m-0 fw-bold text-primary"><i class="fas fa-chart-pie me-2"></i> Thống kê Năng lực</h4>
-                    <form method="GET" class="d-flex align-items-center gap-2">
-                        <label class="fw-bold text-nowrap mb-0">Chọn Môn học:</label>
-                        <select name="topic" class="form-select border-primary fw-bold text-primary" onchange="this.form.submit()" style="min-width: 250px;">
-                            <?php if (empty($availableTopics)): ?>
-                                <option value="">-- Chưa có môn học nào --</option>
-                            <?php else: ?>
-                                <?php foreach ($availableTopics as $t): ?>
-                                    <option value="<?= htmlspecialchars($t) ?>" <?= $selectedTopic === $t ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($t) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </select>
-                    </form>
-                </div>
+<div class="wrapper">
+
+    <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
+
+    <div class="main-content">
+
+        <!-- TIÊU ĐỀ VÀ BỘ LỌC -->
+
+        <div class="card stat-card mb-4">
+            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3 p-4">
+
+                <h4 class="m-0 fw-bold text-primary">
+                    <i class="fas fa-chart-pie me-2"></i>
+                    Thống kê Năng lực
+                </h4>
+
+                <form method="GET" class="d-flex flex-wrap align-items-center gap-2">
+
+                    <label class="fw-bold text-nowrap mb-0">
+                        Học phần:
+                    </label>
+
+                    <select
+                        name="course_id"
+                        class="form-select border-primary"
+                        onchange="this.form.submit()"
+                        style="min-width: 220px;"
+                    >
+                        <option value="0">Tất cả học phần</option>
+
+                        <?php foreach ($availableCourses as $course): ?>
+                            <option
+                                value="<?= (int)$course['id'] ?>"
+                                <?= $selectedCourseId === (int)$course['id'] ? 'selected' : '' ?>
+                            >
+                                <?= e($course['course_name']) ?>
+                                (<?= e($course['course_code']) ?>)
+                            </option>
+                        <?php endforeach; ?>
+
+                    </select>
+
+                    <label class="fw-bold text-nowrap mb-0">
+                        Chủ đề:
+                    </label>
+
+                    <select
+                        name="topic"
+                        class="form-select border-primary"
+                        onchange="this.form.submit()"
+                        style="min-width: 220px;"
+                    >
+                        <option value="">Tất cả chủ đề</option>
+
+                        <?php foreach ($availableTopics as $topic): ?>
+                            <option
+                                value="<?= e($topic) ?>"
+                                <?= $selectedTopic === $topic ? 'selected' : '' ?>
+                            >
+                                <?= e($topic) ?>
+                            </option>
+                        <?php endforeach; ?>
+
+                    </select>
+
+                </form>
+
+            </div>
+        </div>
+
+        <?php if (!$canViewStats): ?>
+
+            <div class="alert alert-warning shadow-sm">
+                <i class="fas fa-exclamation-triangle me-2"></i>
+                Bạn chưa được phân công chủ đề chuyên môn hoặc chưa có chủ đề phù hợp để thống kê.
             </div>
 
-            <?php if (empty($selectedTopic)): ?>
-                <div class="alert alert-warning shadow-sm">
-                    <i class="fas fa-exclamation-triangle"></i> Chưa có dữ liệu môn học nào để thống kê.
-                </div>
-            <?php else: ?>
-                
-                <!-- Thẻ đếm số liệu -->
-                <div class="row mb-4">
-                    <div class="col-md-6">
-                        <div class="card stat-card text-center p-4">
-                            <h5 class="text-muted mb-2">Bài đã chấm</h5>
-                            <h1 class="display-4 fw-bold text-success m-0"><?= $gradedCount ?></h1>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="card stat-card text-center p-4">
-                            <h5 class="text-muted mb-2">Bài chờ chấm</h5>
-                            <h1 class="display-4 fw-bold text-warning m-0"><?= $pendingCount ?></h1>
+        <?php else: ?>
+
+            <!-- THỐNG KÊ TỔNG QUAN -->
+
+            <h5 class="section-title mb-3">
+                <i class="fas fa-chart-line me-2"></i>
+                Tổng quan kết quả
+            </h5>
+
+            <div class="row g-3 mb-4">
+
+                <div class="col-xl col-md-4 col-6">
+                    <div class="card stat-card text-center p-3 h-100">
+                        <div class="text-muted">Tổng bài nộp</div>
+                        <div class="stat-number text-primary">
+                            <?= $totalCount ?>
                         </div>
                     </div>
                 </div>
 
-                <!-- Biểu đồ -->
-                <div class="card stat-card p-4">
-                    <h5 class="fw-bold text-dark mb-4">Biểu đồ phân loại năng lực (Môn: <?= htmlspecialchars($selectedTopic) ?>)</h5>
-                    
-                    <?php if (empty($chartData)): ?>
-                        <div class="text-center py-5 text-muted">
-                            <i class="fas fa-chart-pie fa-3x mb-3 text-secondary opacity-50"></i>
-                            <h5>Chưa có dữ liệu điểm để vẽ biểu đồ.</h5>
+                <div class="col-xl col-md-4 col-6">
+                    <div class="card stat-card text-center p-3 h-100">
+                        <div class="text-muted">Đã chấm</div>
+                        <div class="stat-number text-success">
+                            <?= $gradedCount ?>
                         </div>
-                    <?php else: ?>
-                        <div style="position: relative; height: 400px; display: flex; justify-content: center;">
-                            <canvas id="competencyChart"></canvas>
-                        </div>
-                        
-                        <script>
-                            const ctx = document.getElementById('competencyChart').getContext('2d');
-                            new Chart(ctx, {
-                                type: 'doughnut', // Biểu đồ tròn rỗng
-                                data: {
-                                    labels: <?= json_encode($chartLabels) ?>,
-                                    datasets: [{
-                                        data: <?= json_encode($chartData) ?>,
-                                        backgroundColor: <?= json_encode($chartColors) ?>,
-                                        borderWidth: 2,
-                                        borderColor: '#ffffff',
-                                        hoverOffset: 10
-                                    }]
-                                },
-                                options: {
-                                    responsive: true,
-                                    maintainAspectRatio: false,
-                                    plugins: {
-                                        legend: {
-                                            position: 'right',
-                                            labels: { font: { size: 14, family: 'Segoe UI' }, padding: 20 }
-                                        }
-                                    },
-                                    cutout: '60%' // Độ dày của vòng tròn
-                                }
-                            });
-                        </script>
-                    <?php endif; ?>
+                    </div>
                 </div>
 
-            <?php endif; ?>
-        </div>
+                <div class="col-xl col-md-4 col-6">
+                    <div class="card stat-card text-center p-3 h-100">
+                        <div class="text-muted">Chờ chấm</div>
+                        <div class="stat-number text-warning">
+                            <?= $pendingCount ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl col-md-6 col-6">
+                    <div class="card stat-card text-center p-3 h-100">
+                        <div class="text-muted">Đã công bố</div>
+                        <div class="stat-number text-info">
+                            <?= $publishedCount ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl col-md-6 col-12">
+                    <div class="card stat-card text-center p-3 h-100">
+                        <div class="text-muted">Điểm TB chính thức</div>
+                        <div class="stat-number text-dark">
+                            <?= $averageScore !== null
+                                ? number_format($averageScore, 2)
+                                : '--' ?>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- BIỂU ĐỒ NĂNG LỰC CHÍNH THỨC -->
+
+            <div class="card stat-card p-4 mb-4">
+
+                <h5 class="section-title mb-2">
+                    <i class="fas fa-chart-pie me-2"></i>
+                    Phân loại năng lực - Kết quả chính thức
+                </h5>
+
+                <p class="section-note">
+                    Chỉ tính các bài đã được giảng viên công bố kết quả.
+                </p>
+
+                <?php if (empty($officialData)): ?>
+
+                    <div class="text-center py-5 text-muted">
+                        <i class="fas fa-chart-pie fa-3x mb-3 opacity-50"></i>
+                        <h6>Chưa có kết quả chính thức để thống kê.</h6>
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="chart-container">
+                        <canvas id="officialChart"></canvas>
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+            <!-- BIỂU ĐỒ PHÂN TÍCH AI -->
+
+            <div class="card stat-card p-4 mb-4">
+
+                <h5 class="section-title mb-2">
+                    <i class="fas fa-robot me-2"></i>
+                    Phân tích năng lực từ AI
+                </h5>
+
+                <p class="section-note">
+                    Bao gồm tất cả bài đã chấm, kể cả bài chưa được công bố.
+                    Biểu đồ này phục vụ giảng viên theo dõi và rà soát kết quả AI.
+                </p>
+
+                <?php if (empty($analysisData)): ?>
+
+                    <div class="text-center py-5 text-muted">
+                        <i class="fas fa-chart-bar fa-3x mb-3 opacity-50"></i>
+                        <h6>Chưa có dữ liệu đánh giá AI.</h6>
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="chart-container">
+                        <canvas id="analysisChart"></canvas>
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+            <!-- THỐNG KÊ THEO TIÊU CHÍ -->
+
+            <div class="card stat-card p-4 mb-4">
+
+                <h5 class="section-title mb-2">
+                    <i class="fas fa-list-check me-2"></i>
+                    Phân tích theo tiêu chí đánh giá
+                </h5>
+
+                <p class="section-note">
+                    Điểm trung bình được tính từ các bản ghi evaluation_details
+                    của tất cả bài đã chấm.
+                </p>
+
+                <?php if (empty($criteriaStats)): ?>
+
+                    <div class="alert alert-light border mb-0">
+                        Chưa có dữ liệu điểm chi tiết theo tiêu chí.
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="table-responsive">
+
+                        <table class="table table-bordered table-hover">
+
+                            <thead>
+                                <tr>
+                                    <th>Mã tiêu chí</th>
+                                    <th>Tên tiêu chí</th>
+                                    <th class="text-center">Số bài đánh giá</th>
+                                    <th class="text-center">Điểm trung bình</th>
+                                    <th class="text-center">Điểm tối đa</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <?php foreach ($criteriaStats as $item): ?>
+
+                                    <tr>
+                                        <td class="fw-bold text-primary">
+                                            <?= e($item['criteria_code']) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($item['criteria_name']) ?>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <?= (int)$item['evaluation_count'] ?>
+                                        </td>
+
+                                        <td class="text-center fw-bold">
+                                            <?= number_format((float)$item['average_score'], 2) ?>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <?= number_format((float)$item['max_score'], 2) ?>
+                                        </td>
+                                    </tr>
+
+                                <?php endforeach; ?>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+            <!-- THỐNG KÊ THEO CLO -->
+
+            <div class="card stat-card p-4 mb-4">
+
+                <h5 class="section-title mb-2">
+                    <i class="fas fa-graduation-cap me-2"></i>
+                    Phân tích theo chuẩn đầu ra CLO
+                </h5>
+
+                <p class="section-note">
+                    Tổng hợp điểm các tiêu chí được liên kết với từng chuẩn đầu ra.
+                    Một bài đánh giá có thể đóng góp nhiều tiêu chí vào cùng một CLO.
+                </p>
+
+                <?php if (empty($outcomeStats)): ?>
+
+                    <div class="alert alert-light border mb-0">
+                        Chưa có dữ liệu đánh giá liên kết với chuẩn đầu ra CLO.
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="table-responsive">
+
+                        <table class="table table-bordered table-hover">
+
+                            <thead>
+                                <tr>
+                                    <th>Mã CLO</th>
+                                    <th>Tên chuẩn đầu ra</th>
+                                    <th class="text-center">Số bài đánh giá</th>
+                                    <th class="text-center">Số tiêu chí</th>
+                                    <th class="text-center">Điểm trung bình</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <?php foreach ($outcomeStats as $item): ?>
+
+                                    <tr>
+                                        <td class="fw-bold text-primary">
+                                            <?= e($item['outcome_code']) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($item['outcome_name']) ?>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <?= (int)$item['evaluation_count'] ?>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <?= (int)$item['criteria_count'] ?>
+                                        </td>
+
+                                        <td class="text-center fw-bold">
+                                            <?= number_format((float)$item['average_score'], 2) ?>
+                                        </td>
+                                    </tr>
+
+                                <?php endforeach; ?>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+        <?php endif; ?>
+
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+function createCompetencyChart(elementId, labels, values, colors) {
+
+    const canvas = document.getElementById(elementId);
+
+    if (!canvas) {
+        return;
+    }
+
+    if (typeof Chart === 'undefined') {
+
+        canvas.parentElement.innerHTML = `
+            <div class="alert alert-warning">
+                Không thể tải thư viện Chart.js.
+                Vui lòng kiểm tra kết nối Internet hoặc CDN.
+            </div>
+        `;
+
+        return;
+    }
+
+    if (!values || values.length === 0) {
+        return;
+    }
+
+    new Chart(canvas, {
+        type: 'doughnut',
+
+        data: {
+            labels: labels,
+
+            datasets: [{
+                data: values,
+                backgroundColor: colors,
+                borderWidth: 2,
+                borderColor: '#ffffff',
+                hoverOffset: 8
+            }]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            plugins: {
+                legend: {
+                    position: 'right',
+
+                    labels: {
+                        font: {
+                            size: 13,
+                            family: 'Segoe UI'
+                        },
+
+                        padding: 18
+                    }
+                },
+
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.label + ': ' + context.raw + ' bài';
+                        }
+                    }
+                }
+            },
+
+            cutout: '60%'
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+
+    createCompetencyChart(
+        'officialChart',
+        <?= json_encode($officialLabels, JSON_UNESCAPED_UNICODE) ?>,
+        <?= json_encode($officialData) ?>,
+        <?= json_encode($officialColors) ?>
+    );
+
+    createCompetencyChart(
+        'analysisChart',
+        <?= json_encode($analysisLabels, JSON_UNESCAPED_UNICODE) ?>,
+        <?= json_encode($analysisData) ?>,
+        <?= json_encode($analysisColors) ?>
+    );
+
+});
+</script>
+
 </body>
 </html>
