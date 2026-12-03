@@ -194,11 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <button type="submit" class="btn-login text-uppercase">Đăng nhập ngay</button>
             </form>
 
-            <div class="demo-accounts">
-                <i class="fas fa-info-circle"></i> Tài khoản Demo:<br>
-                <span>Admin: admin</span> <span>GV: teacher1</span> <span>HV: student1</span>
-                                (Mật khẩu: 11111 / Teacher@123 / Student@123)
-            </div>
+            
         </div>
     </main>
 
