@@ -205,7 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <footer class="site-footer">
         <div class="container">
             <div class="footer-contact-info">
-                <span><i class="fas fa-map-marker-alt"></i> 459 Tôn Đức Thắng, Quận Liên Chiểu, TP. Đà Nẵng</span>
+                <span><i class="fas fa-map-marker-alt"></i> TP. Đà Nẵng</span>
                 <span><i class="fas fa-phone-alt"></i> (0236) 3841 323</span>
                 <span><i class="fas fa-envelope"></i> support@edura.edu.vn</span>
             </div>

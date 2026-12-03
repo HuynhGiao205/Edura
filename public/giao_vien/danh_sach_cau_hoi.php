@@ -133,7 +133,7 @@ foreach ($questions as $q) {
 
                         <h3 class="m-0 fw-bold">
                             <i class="fas fa-database text-primary"></i>
-                            Ngân hàng Câu hỏi
+                            Bộ câu hỏi
                         </h3>
 
                         <div class="d-flex flex-wrap gap-2">
@@ -188,7 +188,7 @@ foreach ($questions as $q) {
                             <strong>
                                 <?= max(0, (int)($_GET['count'] ?? 0)) ?>
                             </strong>
-                            câu hỏi vào ngân hàng câu hỏi!
+                            câu hỏi vào Bộ câu hỏi!
 
                             <button type="button"
                                     class="btn-close"

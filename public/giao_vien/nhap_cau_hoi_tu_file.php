@@ -824,7 +824,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         Nhập câu hỏi từ tệp
                     </h3>
                     <p class="text-muted mb-0">
-                        Tải tài liệu lên, xem trước và xác nhận nhập vào ngân hàng câu hỏi.
+                        Tải tài liệu lên, xem trước và xác nhận nhập vào Bộ câu hỏi.
                     </p>
                 </div>
 
@@ -1091,7 +1091,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                             <button type="submit"
                                     class="btn btn-success fw-bold"
-                                    onclick="return confirm('Xác nhận lưu các câu hỏi đã chọn vào ngân hàng câu hỏi?')">
+                                    onclick="return confirm('Xác nhận lưu các câu hỏi đã chọn vào Bộ câu hỏi?')">
                                 <i class="fas fa-save"></i>
                                 Xác nhận lưu câu hỏi
                             </button>

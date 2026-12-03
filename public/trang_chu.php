@@ -37,54 +37,96 @@ $fullName = htmlspecialchars(
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 
     <style>
-        body {
-            background-color: #f3f6f9;
-            font-family: 'Segoe UI', sans-serif;
-            overflow-x: hidden;
-        }
+        
+/* ===== TỔNG THỂ ===== */
+body {
+    background: linear-gradient(
+        135deg,
+        #f8f7ff 0%,
+        #f0edff 45%,
+        #f8f5ff 100%
+    );
+    font-family: 'Segoe UI', sans-serif;
+    overflow-x: hidden;
+    min-height: 100vh;
+}
 
-        .wrapper {
-            display: flex;
-            width: 100%;
-            min-height: calc(100vh - 60px);
-        }
+/* ===== BỐ CỤC ===== */
+.wrapper {
+    display: flex;
+    width: 100%;
+    min-height: calc(100vh - 60px);
+}
 
-        .main-content {
-            width: 100%;
-            padding: 40px;
-        }
+.main-content {
+    width: 100%;
+    padding: 40px;
+    position: relative;
+}
 
-        .welcome-card {
-            color: white;
-            border-radius: 20px;
-            padding: 40px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
-        }
+/* ===== KHUNG CHÀO MỪNG ===== */
+.welcome-card {
+    color: white;
+    border-radius: 22px;
+    padding: 40px;
+    box-shadow: 0 12px 30px rgba(79, 70, 229, 0.16);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
 
-        /* Giao diện riêng của Giảng viên */
-        .teacher-welcome {
-            background: linear-gradient(135deg, #2563eb, #60a5fa);
-        }
+.welcome-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 35px rgba(79, 70, 229, 0.2);
+}
 
-        /* Giao diện riêng của Học viên */
-        .student-welcome {
-            background: linear-gradient(135deg, #059669, #34d399);
-        }
+/* Hiệu ứng trang trí */
+.welcome-card::after {
+    content: "";
+    position: absolute;
+    width: 220px;
+    height: 220px;
+    right: -55px;
+    top: -85px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+}
 
-        .welcome-icon {
-            font-size: 42px;
-            margin-bottom: 18px;
-        }
+.welcome-icon {
+    font-size: 42px;
+    margin-bottom: 18px;
+    position: relative;
+    z-index: 1;
+}
 
-        @media (max-width: 768px) {
-            .main-content {
-                padding: 20px;
-            }
+.welcome-card h2,
+.welcome-card p {
+    position: relative;
+    z-index: 1;
+}
 
-            .welcome-card {
-                padding: 25px;
-            }
-        }
+/* ===== GIẢNG VIÊN ===== */
+.teacher-welcome {
+    background: linear-gradient(135deg, #4f46e5, #818cf8);
+}
+
+/* ===== HỌC VIÊN ===== */
+.student-welcome {
+    background: linear-gradient(135deg, #059669, #34d399);
+}
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 768px) {
+    .main-content {
+        padding: 20px;
+    }
+
+    .welcome-card {
+        padding: 25px;
+    }
+}
+
     </style>
 </head>
 
