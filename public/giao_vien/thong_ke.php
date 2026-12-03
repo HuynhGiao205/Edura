@@ -29,7 +29,6 @@ $isAdmin = $user['role'] === 'admin';
 
 if ($isAdmin) {
 
-    // Admin xem được tất cả học phần
     $stmt = $db->query("
         SELECT id, course_code, course_name
         FROM courses
@@ -40,7 +39,6 @@ if ($isAdmin) {
 
 } else {
 
-    // Lấy các chủ đề được phân công cho giảng viên
     $stmt = $db->prepare("
         SELECT department
         FROM users
@@ -62,25 +60,35 @@ if ($isAdmin) {
             array_fill(0, count($teacherTopics), '?')
         );
 
-        // Chỉ hiển thị học phần có câu hỏi thuộc chủ đề được phân công
+        // Học phần được phân công trực tiếp theo tên
+        // hoặc có câu hỏi thuộc chủ đề được phân công.
         $stmt = $db->prepare("
             SELECT DISTINCT
                 c.id,
                 c.course_code,
                 c.course_name
             FROM courses c
-            JOIN questions q ON q.course_id = c.id
-            WHERE q.topic IN ($placeholders)
+            WHERE
+                c.course_name IN ($placeholders)
+
+                OR EXISTS (
+                    SELECT 1
+                    FROM questions q
+                    WHERE q.course_id = c.id
+                      AND q.topic IN ($placeholders)
+                )
             ORDER BY c.course_name
         ");
 
-        $stmt->execute($teacherTopics);
+        $stmt->execute(array_merge(
+            $teacherTopics,
+            $teacherTopics
+        ));
 
         $availableCourses = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 }
 
-// Kiểm tra quyền xem thống kê
 $canViewStats = $isAdmin || !empty($teacherTopics);
 
 // =====================================================
@@ -96,7 +104,6 @@ $validCourseIds = array_map(
     array_column($availableCourses, 'id')
 );
 
-// Kiểm tra học phần có hợp lệ và thuộc quyền xem hay không
 if (
     $selectedCourseId !== 0 &&
     !in_array($selectedCourseId, $validCourseIds, true)
@@ -105,10 +112,10 @@ if (
 }
 
 // =====================================================
-// 3. TẠO ĐIỀU KIỆN LỌC DÙNG CHUNG
+// 3. TẠO ĐIỀU KIỆN LỌC
 // =====================================================
 
-// Điều kiện giới hạn chủ đề của giảng viên
+// Điều kiện cho thống kê bài nộp và biểu đồ
 $scopeSql = '';
 $scopeParams = [];
 
@@ -122,27 +129,61 @@ if (!$isAdmin) {
         );
 
         $scopeSql = " AND q.topic IN ($placeholders) ";
-
         $scopeParams = $teacherTopics;
 
     } else {
 
-        // Không có chủ đề được phân công thì không xem được dữ liệu
         $scopeSql = " AND 1 = 0 ";
     }
 }
 
-// Chỉ lọc theo học phần
 $filterSql = '';
 $filterParams = [];
 
 if ($selectedCourseId > 0) {
-    $filterSql .= " AND q.course_id = ? ";
+    $filterSql = " AND q.course_id = ? ";
     $filterParams[] = $selectedCourseId;
 }
 
-// Tham số dùng chung cho các truy vấn
-$queryParams = array_merge($scopeParams, $filterParams);
+$queryParams = array_merge(
+    $scopeParams,
+    $filterParams
+);
+
+// Điều kiện riêng cho thống kê CLO và tiêu chí.
+// Không phụ thuộc vào bảng submissions.
+$criteriaScopeSql = '';
+$criteriaScopeParams = [];
+
+if (!$isAdmin) {
+
+    if (!empty($validCourseIds)) {
+
+        $coursePlaceholders = implode(
+            ',',
+            array_fill(0, count($validCourseIds), '?')
+        );
+
+        $criteriaScopeSql = "
+            AND co.course_id IN ($coursePlaceholders)
+        ";
+
+        $criteriaScopeParams = $validCourseIds;
+
+    } else {
+
+        $criteriaScopeSql = " AND 1 = 0 ";
+    }
+}
+
+if ($selectedCourseId > 0) {
+
+    $criteriaScopeSql .= "
+        AND co.course_id = ?
+    ";
+
+    $criteriaScopeParams[] = $selectedCourseId;
+}
 
 // Loại bài thi đã bị hủy
 $validSubmissionCondition = "
@@ -250,7 +291,7 @@ if ($canViewStats) {
         : null;
 
     // -------------------------------------------------
-    // 5.2. PHÂN LOẠI NĂNG LỰC - KẾT QUẢ CHÍNH THỨC
+    // 5.2. KẾT QUẢ CHÍNH THỨC
     // -------------------------------------------------
 
     $stmt = $db->prepare("
@@ -290,7 +331,7 @@ if ($canViewStats) {
     }
 
     // -------------------------------------------------
-    // 5.3. PHÂN TÍCH AI - TẤT CẢ BÀI ĐÃ CHẤM
+    // 5.3. PHÂN TÍCH AI
     // -------------------------------------------------
 
     $stmt = $db->prepare("
@@ -331,6 +372,9 @@ if ($canViewStats) {
     // -------------------------------------------------
     // 5.4. THỐNG KÊ THEO TIÊU CHÍ ĐÁNH GIÁ
     // -------------------------------------------------
+    // Bắt đầu từ assessment_criteria để luôn hiển thị
+    // tiêu chí kể cả khi chưa có bài nộp.
+    // -------------------------------------------------
 
     $stmt = $db->prepare("
         SELECT
@@ -339,25 +383,48 @@ if ($canViewStats) {
             ac.criteria_name,
             ac.max_score,
 
-            COUNT(DISTINCT e.id) AS evaluation_count,
+            COUNT(
+                DISTINCT CASE
+                    WHEN q.id IS NOT NULL THEN e.id
+                    ELSE NULL
+                END
+            ) AS evaluation_count,
 
-            ROUND(AVG(ed.score), 2) AS average_score
+            ROUND(
+                AVG(
+                    CASE
+                        WHEN q.id IS NOT NULL THEN ed.score
+                        ELSE NULL
+                    END
+                ),
+                2
+            ) AS average_score
 
-        FROM submissions s
-        JOIN questions q ON q.id = s.question_id
-        JOIN evaluations e ON e.submission_id = s.id
+        FROM assessment_criteria ac
 
-        JOIN evaluation_details ed
-            ON ed.evaluation_id = e.id
+        JOIN course_outcomes co
+            ON co.id = ac.outcome_id
 
-        JOIN assessment_criteria ac
-            ON ac.id = ed.criteria_id
+        JOIN courses c
+            ON c.id = co.course_id
+
+        LEFT JOIN evaluation_details ed
+            ON ed.criteria_id = ac.id
+
+        LEFT JOIN evaluations e
+            ON e.id = ed.evaluation_id
+            AND e.score IS NOT NULL
+
+        LEFT JOIN submissions s
+            ON s.id = e.submission_id
+            AND COALESCE(s.answer_text, '') NOT LIKE '%BÀI THI BỊ HỦY%'
+
+        LEFT JOIN questions q
+            ON q.id = s.question_id
+            AND q.course_id = co.course_id
 
         WHERE 1 = 1
-            $scopeSql
-            $filterSql
-            AND e.score IS NOT NULL
-            AND $validSubmissionCondition
+            $criteriaScopeSql
 
         GROUP BY
             ac.id,
@@ -365,14 +432,19 @@ if ($canViewStats) {
             ac.criteria_name,
             ac.max_score
 
-        ORDER BY ac.criteria_code
+        ORDER BY
+            c.course_name,
+            co.outcome_code,
+            ac.criteria_code
     ");
 
-    $stmt->execute($queryParams);
+    $stmt->execute($criteriaScopeParams);
     $criteriaStats = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     // -------------------------------------------------
     // 5.5. THỐNG KÊ THEO CHUẨN ĐẦU RA CLO
+    // -------------------------------------------------
+    // Bắt đầu từ course_outcomes để luôn hiển thị CLO.
     // -------------------------------------------------
 
     $stmt = $db->prepare("
@@ -381,45 +453,63 @@ if ($canViewStats) {
             co.outcome_code,
             co.outcome_name,
 
-            COUNT(DISTINCT e.id) AS evaluation_count,
+            COUNT(
+                DISTINCT CASE
+                    WHEN q.id IS NOT NULL THEN e.id
+                    ELSE NULL
+                END
+            ) AS evaluation_count,
 
             COUNT(DISTINCT ac.id) AS criteria_count,
 
             ROUND(
                 AVG(
-                    (ed.score / NULLIF(ac.max_score, 0)) * 10
+                    CASE
+                        WHEN q.id IS NOT NULL
+                        THEN (ed.score / NULLIF(ac.max_score, 0)) * 10
+                        ELSE NULL
+                    END
                 ),
                 2
             ) AS average_score
 
-        FROM submissions s
-        JOIN questions q ON q.id = s.question_id
-        JOIN evaluations e ON e.submission_id = s.id
+        FROM course_outcomes co
 
-        JOIN evaluation_details ed
-            ON ed.evaluation_id = e.id
+        JOIN courses c
+            ON c.id = co.course_id
 
-        JOIN assessment_criteria ac
-            ON ac.id = ed.criteria_id
+        LEFT JOIN assessment_criteria ac
+            ON ac.outcome_id = co.id
 
-        JOIN course_outcomes co
-            ON co.id = ac.outcome_id
+        LEFT JOIN evaluation_details ed
+            ON ed.criteria_id = ac.id
+
+        LEFT JOIN evaluations e
+            ON e.id = ed.evaluation_id
+            AND e.score IS NOT NULL
+
+        LEFT JOIN submissions s
+            ON s.id = e.submission_id
+            AND COALESCE(s.answer_text, '') NOT LIKE '%BÀI THI BỊ HỦY%'
+
+        LEFT JOIN questions q
+            ON q.id = s.question_id
+            AND q.course_id = co.course_id
 
         WHERE 1 = 1
-            $scopeSql
-            $filterSql
-            AND e.score IS NOT NULL
-            AND $validSubmissionCondition
+            $criteriaScopeSql
 
         GROUP BY
             co.id,
             co.outcome_code,
             co.outcome_name
 
-        ORDER BY co.outcome_code
+        ORDER BY
+            c.course_name,
+            co.outcome_code
     ");
 
-    $stmt->execute($queryParams);
+    $stmt->execute($criteriaScopeParams);
     $outcomeStats = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 ?>
@@ -513,8 +603,6 @@ if ($canViewStats) {
 
     <div class="main-content">
 
-        <!-- TIÊU ĐỀ VÀ BỘ LỌC HỌC PHẦN -->
-
         <div class="card stat-card mb-4">
             <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3 p-4">
 
@@ -562,8 +650,6 @@ if ($canViewStats) {
             </div>
 
         <?php else: ?>
-
-            <!-- THỐNG KÊ TỔNG QUAN -->
 
             <h5 class="section-title mb-3">
                 <i class="fas fa-chart-line me-2"></i>
@@ -621,7 +707,7 @@ if ($canViewStats) {
 
             </div>
 
-            <!-- BIỂU ĐỒ NĂNG LỰC CHÍNH THỨC -->
+            <!-- BIỂU ĐỒ CHÍNH THỨC -->
 
             <div class="card stat-card p-4 mb-4">
 
@@ -651,7 +737,7 @@ if ($canViewStats) {
 
             </div>
 
-            <!-- BIỂU ĐỒ PHÂN TÍCH AI -->
+            <!-- BIỂU ĐỒ AI -->
 
             <div class="card stat-card p-4 mb-4">
 
@@ -662,7 +748,7 @@ if ($canViewStats) {
 
                 <p class="section-note">
                     Bao gồm tất cả bài đã chấm, kể cả bài chưa được công bố.
-                    Biểu đồ này phục vụ giảng viên theo dõi và rà soát kết quả AI.
+                    Biểu đồ phục vụ giảng viên theo dõi và rà soát kết quả AI.
                 </p>
 
                 <?php if (empty($analysisData)): ?>
@@ -682,7 +768,7 @@ if ($canViewStats) {
 
             </div>
 
-            <!-- THỐNG KÊ THEO TIÊU CHÍ -->
+            <!-- THỐNG KÊ TIÊU CHÍ -->
 
             <div class="card stat-card p-4 mb-4">
 
@@ -692,14 +778,15 @@ if ($canViewStats) {
                 </h5>
 
                 <p class="section-note">
-                    Điểm trung bình được tính từ các bản ghi evaluation_details
-                    của tất cả bài đã chấm.
+                    Danh sách hiển thị toàn bộ tiêu chí thuộc các học phần
+                    được phép xem. Điểm trung bình chỉ được tính khi có
+                    dữ liệu đánh giá chi tiết.
                 </p>
 
                 <?php if (empty($criteriaStats)): ?>
 
                     <div class="alert alert-light border mb-0">
-                        Chưa có dữ liệu điểm chi tiết theo tiêu chí.
+                        Học phần chưa có tiêu chí đánh giá được thiết lập.
                     </div>
 
                 <?php else: ?>
@@ -736,7 +823,9 @@ if ($canViewStats) {
                                         </td>
 
                                         <td class="text-center fw-bold">
-                                            <?= number_format((float)$item['average_score'], 2) ?>
+                                            <?= $item['average_score'] !== null
+                                                ? number_format((float)$item['average_score'], 2)
+                                                : 'Chưa có dữ liệu' ?>
                                         </td>
 
                                         <td class="text-center">
@@ -756,7 +845,7 @@ if ($canViewStats) {
 
             </div>
 
-            <!-- THỐNG KÊ THEO CLO -->
+            <!-- THỐNG KÊ CLO -->
 
             <div class="card stat-card p-4 mb-4">
 
@@ -766,14 +855,15 @@ if ($canViewStats) {
                 </h5>
 
                 <p class="section-note">
-                    Tổng hợp điểm các tiêu chí được liên kết với từng chuẩn đầu ra.
-                    Một bài đánh giá có thể đóng góp nhiều tiêu chí vào cùng một CLO.
+                    Tổng hợp các tiêu chí được liên kết với từng chuẩn đầu ra.
+                    CLO vẫn được hiển thị khi học phần chưa có bài nộp hoặc
+                    chưa có dữ liệu đánh giá.
                 </p>
 
                 <?php if (empty($outcomeStats)): ?>
 
                     <div class="alert alert-light border mb-0">
-                        Chưa có dữ liệu đánh giá liên kết với chuẩn đầu ra CLO.
+                        Học phần chưa có chuẩn đầu ra CLO được thiết lập.
                     </div>
 
                 <?php else: ?>
@@ -814,7 +904,9 @@ if ($canViewStats) {
                                         </td>
 
                                         <td class="text-center fw-bold">
-                                            <?= number_format((float)$item['average_score'], 2) ?>
+                                            <?= $item['average_score'] !== null
+                                                ? number_format((float)$item['average_score'], 2)
+                                                : 'Chưa có dữ liệu' ?>
                                         </td>
                                     </tr>
 
