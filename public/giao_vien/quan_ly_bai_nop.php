@@ -525,33 +525,61 @@ if (!empty($topics)) {
             font-size: 13px;
         }
 
-        /* RESPONSIVE */
-        @media (max-width: 768px) {
-            .main-content {
-                padding: 15px;
-            }
+        /* =========================================
+   BỐ CỤC CHÍNH EDURA AI
+========================================= */
 
-            .page-header {
-                align-items: flex-start;
-            }
+.wrapper {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    min-height: calc(100vh - 72px);
+    margin: 0;
+    padding: 0;
+}
 
-            .page-title {
-                font-size: 21px;
-            }
+.wrapper > .sidebar {
+    width: 270px;
+    min-width: 270px;
+    flex: 0 0 270px;
+}
 
-            .btn-ai {
-                width: 100%;
-            }
+.wrapper > .main-content {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    padding: 28px;
+    margin: 0;
+    box-sizing: border-box;
+}
 
-            .section-heading {
-                padding: 15px;
-            }
+/* Không để bảng làm tràn nội dung */
+.main-content .table-responsive {
+    width: 100%;
+    overflow-x: auto;
+}
 
-            .table-custom thead th,
-            .table-custom tbody td {
-                padding: 11px 12px;
-            }
-        }
+/* Responsive */
+@media (max-width: 768px) {
+    .wrapper {
+        flex-direction: column;
+    }
+
+    .wrapper > .sidebar {
+        width: 100%;
+        min-width: 100%;
+        flex: 0 0 auto;
+        position: relative;
+        top: 0;
+        height: auto;
+        max-height: 420px;
+    }
+
+    .wrapper > .main-content {
+        width: 100%;
+        padding: 15px;
+    }
+}
     </style>
 </head>
 

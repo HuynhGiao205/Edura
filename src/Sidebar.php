@@ -27,7 +27,7 @@ $homeLink = ($role === 'admin')
     min-width: 270px;
     height: calc(100vh - 72px);
     position: sticky;
-    top: 72px;
+top: 0;
     align-self: flex-start;
     overflow-y: auto;
     overflow-x: hidden;
