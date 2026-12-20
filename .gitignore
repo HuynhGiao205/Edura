@@ -1,2 +1,23 @@
-
+﻿# Environment
 .env
+.env.*
+!.env.example
+
+# Private database
+/database/edura.sql
+/database/edura_backup_private.sql
+
+# Seed data
+/scripts/seed_users.php
+/scripts/seed/
+
+# User uploads
+/public/uploads/*
+!/public/uploads/.htaccess
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

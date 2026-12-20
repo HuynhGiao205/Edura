@@ -1,163 +1,104 @@
 
 <?php
 
-// Luôn trả dữ liệu JSON
 header('Content-Type: application/json; charset=utf-8');
-
-// Không in cảnh báo PHP trực tiếp vào response
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 error_reporting(E_ALL);
 
-// Hàm trả JSON
-$respond = static function (int $status, array $data): void {
-    http_response_code($status);
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../src/Auth.php';
+require_once __DIR__ . '/../../src/AI/Agent/DanhGiaAgent.php';
 
+function traJSON(int $status, array $data): never
+{
+    http_response_code($status);
     echo json_encode(
         $data,
-        JSON_UNESCAPED_UNICODE |
-        JSON_UNESCAPED_SLASHES |
-        JSON_INVALID_UTF8_SUBSTITUTE
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
     );
-
     exit;
-};
+}
 
 try {
+    Auth::require();
 
-    // Chỉ chấp nhận POST
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $respond(405, [
-            'success' => false,
-            'error' => 'Phương thức yêu cầu không hợp lệ.'
-        ]);
+        traJSON(405, ['success' => false, 'error' => 'Phương thức không hợp lệ.']);
     }
 
-    // Nạp các thành phần hệ thống
-    require_once __DIR__ . '/../../config/database.php';
-    require_once __DIR__ . '/../../src/Auth.php';
-    require_once __DIR__ . '/../../src/DanhGiaAgent.php';
+    $user = Auth::user();
 
-    // Kiểm tra đăng nhập
-Auth::require();
+    if (!in_array($user['role'] ?? '', ['teacher', 'admin'], true)) {
+        traJSON(403, ['success' => false, 'error' => 'Bạn không có quyền chấm điểm.']);
+    }
 
-// Kiểm tra CSRF token
-$csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    if (!Auth::verifyCsrfToken($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) {
+        traJSON(403, ['success' => false, 'error' => 'CSRF token không hợp lệ.']);
+    }
 
-if (!Auth::verifyCsrfToken($csrfToken)) {
-    $respond(403, [
-        'success' => false,
-        'error' => 'Phiên yêu cầu không hợp lệ. Vui lòng tải lại trang.'
-    ]);
-}
-
-// Chỉ giảng viên và quản trị viên được phép chấm điểm
-$user = Auth::user();
-
-if (!in_array($user['role'] ?? '', ['teacher', 'admin'], true)) {
-    $respond(403, [
-        'success' => false,
-        'error' => 'Bạn không có quyền sử dụng chức năng chấm điểm AI.'
-    ]);
-}
-
-// Lấy ID bài nộp
-$submissionId = (int)($_POST['submission_id'] ?? 0);
+    $submissionId = (int)($_POST['submission_id'] ?? 0);
 
     if ($submissionId <= 0) {
-        $respond(400, [
-            'success' => false,
-            'error' => 'ID bài nộp không hợp lệ.'
-        ]);
+        traJSON(400, ['success' => false, 'error' => 'ID bài nộp không hợp lệ.']);
     }
 
-    // Kiểm tra phạm vi bài nộp theo chuyên môn
-if ($user['role'] === 'teacher') {
-    $stmt = getDB()->prepare("
-        SELECT department
-        FROM users
-        WHERE id = ?
-        LIMIT 1
-    ");
-    $stmt->execute([$user['id']]);
+    $db = getDB();
 
-    $department = trim((string)$stmt->fetchColumn());
-    $topics = array_filter(
-        array_map('trim', preg_split('/[,;]/', $department))
-    );
-
-    if (empty($topics)) {
-        $respond(403, [
-            'success' => false,
-            'error' => 'Tài khoản chưa được cấu hình chuyên môn.'
-        ]);
-    }
-
-    $placeholders = implode(',', array_fill(0, count($topics), '?'));
-
-    $stmt = getDB()->prepare("
-        SELECT s.id
+    $stmt = $db->prepare("
+        SELECT
+            s.id,
+            q.topic,
+            (
+                SELECT e.is_published
+                FROM evaluations e
+                WHERE e.submission_id = s.id
+                ORDER BY e.id DESC
+                LIMIT 1
+            ) AS is_published
         FROM submissions s
         INNER JOIN questions q ON q.id = s.question_id
         WHERE s.id = ?
-          AND q.topic IN ($placeholders)
         LIMIT 1
     ");
+    $stmt->execute([$submissionId]);
+    $submission = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    $stmt->execute(array_merge([$submissionId], $topics));
-
-    if (!$stmt->fetchColumn()) {
-        $respond(403, [
-            'success' => false,
-            'error' => 'Bạn không có quyền chấm bài nộp ngoài chuyên môn của mình.'
-        ]);
+    if (!$submission) {
+        traJSON(404, ['success' => false, 'error' => 'Không tìm thấy bài nộp.']);
     }
-}
 
-// Không cho phép chấm lại bài đã công bố kết quả
-$stmt = getDB()->prepare("
-    SELECT is_published
-    FROM evaluations
-    WHERE submission_id = ?
-    LIMIT 1
-");
-$stmt->execute([$submissionId]);
+    if ((int)($submission['is_published'] ?? 0) === 1) {
+        traJSON(403, ['success' => false, 'error' => 'Kết quả đã công bố, không thể chấm lại.']);
+    }
 
-$isPublished = $stmt->fetchColumn();
+    if (($user['role'] ?? '') === 'teacher') {
+        $stmt = $db->prepare("SELECT department FROM users WHERE id = ? LIMIT 1");
+        $stmt->execute([(int)$user['id']]);
+        $department = trim((string)$stmt->fetchColumn());
 
-if ($isPublished !== false && (int)$isPublished === 1) {
-    $respond(403, [
-        'success' => false,
-        'error' => 'Bài làm đã được công bố kết quả, không thể chấm điểm lại.'
-    ]);
-}
+        $topics = array_values(array_filter(
+            array_map('trim', preg_split('/[,;]/', $department))
+        ));
 
-// Khởi tạo Agent đánh giá
-$agent = new DanhGiaAgent();
+        if (!in_array(trim((string)$submission['topic']), $topics, true)) {
+            traJSON(403, ['success' => false, 'error' => 'Bạn không có quyền chấm bài thuộc chủ đề này.']);
+        }
+    }
 
-    // Thực hiện chấm điểm
-    $ketQua = $agent->chamDiem($submissionId);
+    $agent = new DanhGiaAgent();
+    $result = $agent->chamDiem($submissionId);
 
-    // Trả kết quả thành công
-    $respond(200, [
+    traJSON(200, [
         'success' => true,
-        'data' => $ketQua
+        'data' => $result
     ]);
 
 } catch (Throwable $e) {
+    error_log('[cham_diem_ai] ' . $e->getMessage());
 
-    // Ghi lỗi chi tiết vào log Apache
-    error_log(
-        '[CHAM_DIEM_AI] ' .
-        get_class($e) . ': ' .
-        $e->getMessage() .
-        ' tại ' . $e->getFile() .
-        ':' . $e->getLine()
-    );
-
-    // Trả lỗi JSON
-    $respond(500, [
+    traJSON(500, [
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Có lỗi xảy ra khi chấm điểm AI. Vui lòng thử lại.'
     ]);
 }

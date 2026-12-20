@@ -1,73 +1,56 @@
 <?php
 require __DIR__ . '/../../config/database.php';
 require __DIR__ . '/../../src/Auth.php';
+require_once __DIR__ . '/../../src/Modules/HocVien/Service/HocVienAdminService.php';
 
 Auth::require();
 if (Auth::user()['role'] !== 'admin') {
     die("Bạn không có quyền truy cập trang này.");
 }
 
+$service = new HocVienAdminService();
 $message = '';
+$filter = $_GET['filter'] ?? 'all';
 
-// 1. Xử lý Cập nhật Lớp
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_class') {
-    $studentId = (int)$_POST['student_id'];
-    $newClassId = !empty($_POST['new_class_id']) ? (int)$_POST['new_class_id'] : null;
-    $stmt = getDB()->prepare("UPDATE users SET class_id = ? WHERE id = ? AND role = 'student'");
-    $stmt->execute([$newClassId, $studentId]);
-    header('Location: quan_ly_hoc_vien_admin.php?filter=' . ($_GET['filter'] ?? 'all'));
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_class') {
+    $studentId = (int)($_POST['student_id'] ?? 0);
+    $newClassId = !empty($_POST['new_class_id'])
+        ? (int)$_POST['new_class_id']
+        : null;
+
+    $service->capNhatLop($studentId, $newClassId);
+
+    header('Location: quan_ly_hoc_vien_admin.php?filter=' . urlencode($filter));
     exit;
 }
 
-// 2. Xử lý KHÓA HÀNG LOẠT
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'bulk_lock') {
-    if (!empty($_POST['selected_ids'])) {
-        $ids = $_POST['selected_ids'];
-        $inQuery = implode(',', array_fill(0, count($ids), '?'));
-        $stmt = getDB()->prepare("UPDATE users SET status = 'locked' WHERE id IN ($inQuery) AND role = 'student'");
-        $stmt->execute($ids);
-        $message = "Đã khóa thành công " . count($ids) . " học viên.";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk_lock') {
+    $count = $service->khoaNhieu($_POST['selected_ids'] ?? []);
+
+    if ($count > 0) {
+        $message = "Đã khóa thành công " . $count . " sinh viên.";
     }
 }
 
-// 3. Xử lý KHÓA ĐƠN LẺ / MỞ KHÓA
 if (isset($_GET['toggle_id'])) {
-    $toggleId = (int)$_GET['toggle_id'];
-    $stmt = getDB()->prepare("UPDATE users SET status = IF(status='active', 'locked', 'active') WHERE id = ? AND role = 'student'");
-    $stmt->execute([$toggleId]);
-    header('Location: quan_ly_hoc_vien_admin.php?filter=' . ($_GET['filter'] ?? 'all'));
+    $service->doiTrangThai((int)$_GET['toggle_id']);
+
+    header('Location: quan_ly_hoc_vien_admin.php?filter=' . urlencode($filter));
     exit;
 }
 
-// Lấy danh sách Lớp để hiển thị Dropdown
-$classesList = getDB()->query("SELECT id, class_name FROM classes ORDER BY class_name")->fetchAll();
-
-// Lọc theo trạng thái
-$filter = $_GET['filter'] ?? 'all';
-$whereStatus = '';
-if ($filter === 'active') $whereStatus = "AND u.status = 'active'";
-if ($filter === 'locked') $whereStatus = "AND u.status = 'locked'";
-
-$students = getDB()->query("
-    SELECT u.*, c.class_name 
-    FROM users u 
-    LEFT JOIN classes c ON c.id = u.class_id 
-    WHERE u.role = 'student' $whereStatus
-    ORDER BY u.id DESC
-")->fetchAll();
-?>
-<!DOCTYPE html>
+$data = $service->layDanhSach((string)$filter);
+$filter = $data['filter'];
+$classesList = $data['classes'];
+$students = $data['students'];
+?><!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Quản lý Học viên - Edura AI</title>
+    <title>Quản lý Sinh viên - Edura AI</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <style>
-        body { background-color: #f3f6f9; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; margin: 0; padding: 0; }
-        .wrapper { display: flex; width: 100%; min-height: calc(100vh - 64px); }
-        .main-content { width: 100%; padding: 40px; overflow-x: auto; }
-    </style>
+    <link rel="stylesheet" href="../assets/css/quan_ly_hoc_vien_admin.css">
 </head>
 <body>
 
@@ -82,7 +65,7 @@ $students = getDB()->query("
             <div class="card shadow-sm border-0">
                 <div class="card-body p-4">
                     <div class="d-flex justify-content-between align-items-center mb-4">
-                        <h3 class="m-0 fw-bold">Danh sách Học viên</h3>
+                        <h3 class="m-0 fw-bold">Danh sách Sinh viên</h3>
                         <div class="d-flex gap-2">
                             <form method="GET" class="d-flex align-items-center">
                                 <label class="me-2 fw-bold">Lọc:</label>
@@ -92,7 +75,7 @@ $students = getDB()->query("
                                     <option value="locked" <?= $filter === 'locked' ? 'selected' : '' ?>>Đã khóa</option>
                                 </select>
                             </form>
-                            <button type="submit" form="bulkForm" class="btn btn-danger fw-bold" onclick="return confirm('Bạn có chắc muốn khóa tất cả học viên đã chọn?');">
+                            <button type="submit" form="bulkForm" class="btn btn-danger fw-bold" onclick="return confirm('Bạn có chắc muốn khóa tất cả sinh viên đã chọn?');">
                                 <i class="fas fa-lock"></i> Khóa mục đã chọn
                             </button>
                         </div>
@@ -171,11 +154,8 @@ $students = getDB()->query("
         </div>
     </div>
     
-    <script>
-        document.getElementById('selectAll')?.addEventListener('change', function() {
-            document.querySelectorAll('.student-checkbox').forEach(cb => cb.checked = this.checked);
-        });
-    </script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/js/quan_ly_hoc_vien_admin.js"></script>
+
+    <?php require __DIR__ . '/../../src/View/layout/Footer.php'; ?>
 </body>
 </html>

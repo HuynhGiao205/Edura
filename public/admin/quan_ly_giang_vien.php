@@ -1,32 +1,56 @@
 <?php
 require __DIR__ . '/../../config/database.php';
 require __DIR__ . '/../../src/Auth.php';
+require_once __DIR__ . '/../../src/Modules/GiangVien/Service/GiangVienAdminService.php';
 
 Auth::require();
+
 if (Auth::user()['role'] !== 'admin') {
     die("Bạn không có quyền truy cập trang này.");
 }
 
-// 1. Xử lý Khóa / Mở khóa
+$service = new GiangVienAdminService();
+$error = '';
+
 if (isset($_GET['toggle_id'])) {
-    $toggleId = (int)$_GET['toggle_id'];
-    $stmt = getDB()->prepare("UPDATE users SET status = IF(status='active', 'locked', 'active') WHERE id = ? AND role = 'teacher'");
-    $stmt->execute([$toggleId]);
+    $service->doiTrangThai((int) $_GET['toggle_id']);
     header('Location: quan_ly_giang_vien.php');
     exit;
 }
 
-// 2. Xử lý cập nhật chuyên môn
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_dept') {
-    $userId = (int)$_POST['user_id'];
-    $dept = trim($_POST['department']);
-    $stmt = getDB()->prepare("UPDATE users SET department = ? WHERE id = ?");
-    $stmt->execute([$dept, $userId]);
-    header('Location: quan_ly_giang_vien.php');
-    exit;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+
+    try {
+        if ($action === 'add') {
+            $service->themGiangVien(
+    (string) ($_POST['username'] ?? ''),
+    (string) ($_POST['full_name'] ?? ''),
+    (string) ($_POST['department'] ?? '')
+);
+
+            header('Location: quan_ly_giang_vien.php?added=1');
+            exit;
+        }
+
+        if ($action === 'update_dept') {
+            $service->capNhatChuyenMon(
+                (int) ($_POST['user_id'] ?? 0),
+                (string) ($_POST['department'] ?? '')
+            );
+
+            header('Location: quan_ly_giang_vien.php');
+            exit;
+        }
+    } catch (InvalidArgumentException $e) {
+        $error = $e->getMessage();
+    } catch (PDOException $e) {
+        $error = 'Không thể lưu tài khoản. Vui lòng kiểm tra lại thông tin.';
+    }
 }
 
-$teachers = getDB()->query("SELECT * FROM users WHERE role = 'teacher' ORDER BY id DESC")->fetchAll();
+$teachers = $service->layDanhSach();
+
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -35,11 +59,7 @@ $teachers = getDB()->query("SELECT * FROM users WHERE role = 'teacher' ORDER BY 
     <title>Quản lý Giảng viên - Edura AI</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <style>
-        body { background-color: #f3f6f9; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; margin: 0; padding: 0; }
-        .wrapper { display: flex; width: 100%; min-height: calc(100vh - 64px); }
-        .main-content { width: 100%; padding: 40px; overflow-x: auto; }
-    </style>
+    <link rel="stylesheet" href="../assets/css/quan_ly_giang_vien.css">
 </head>
 <body>
 
@@ -56,7 +76,19 @@ $teachers = getDB()->query("SELECT * FROM users WHERE role = 'teacher' ORDER BY 
                         <button class="btn btn-success fw-bold" data-bs-toggle="modal" data-bs-target="#addTeacherModal">
                             <i class="fas fa-plus"></i> Thêm Giảng viên
                         </button>
-                    </div>
+                                        </div>
+
+                    <?php if (isset($_GET['added'])): ?>
+                        <div class="alert alert-success">
+                            Thêm giảng viên thành công!
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($error !== ''): ?>
+                        <div class="alert alert-danger">
+                            <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="table-responsive">
                         <table class="table table-hover align-middle">
@@ -142,7 +174,8 @@ $teachers = getDB()->query("SELECT * FROM users WHERE role = 'teacher' ORDER BY 
     <div class="modal fade" id="addTeacherModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form method="POST" action="quan_ly_nguoi_dung.php">
+                <form method="POST">
+    <input type="hidden" name="action" value="add">
                     <input type="hidden" name="action" value="add">
                     <input type="hidden" name="role" value="teacher">
                     <div class="modal-header">
@@ -154,14 +187,19 @@ $teachers = getDB()->query("SELECT * FROM users WHERE role = 'teacher' ORDER BY 
                             <label class="form-label">Tên đăng nhập</label>
                             <input type="text" name="username" class="form-control" required>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">Mật khẩu</label>
-                            <input type="password" name="password" class="form-control" required>
-                        </div>
+                        <div class="alert alert-info">
+    <i class="fas fa-info-circle me-1"></i>
+    Mật khẩu mặc định: <strong>Teacher@123</strong>.
+    Giảng viên phải đổi mật khẩu khi đăng nhập lần đầu.
+</div>
                         <div class="mb-3">
                             <label class="form-label">Họ và Tên</label>
                             <input type="text" name="full_name" class="form-control" required>
                         </div>
+                        <div class="mb-3">
+    <label class="form-label">Chuyên môn</label>
+    <textarea name="department" class="form-control" rows="2"></textarea>
+</div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
@@ -173,5 +211,7 @@ $teachers = getDB()->query("SELECT * FROM users WHERE role = 'teacher' ORDER BY 
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <?php require __DIR__ . '/../../src/View/layout/Footer.php'; ?>
 </body>
 </html>

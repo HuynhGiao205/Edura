@@ -14,7 +14,7 @@ if ($role === 'admin') {
     exit;
 }
 
-// Chỉ cho phép Giảng viên và Học viên sử dụng trang chủ này
+// Chỉ cho phép Giảng viên và Sinh viên sử dụng trang chủ này
 if (!in_array($role, ['teacher', 'student'], true)) {
     header('Location: dang_nhap.php');
     exit;
@@ -111,7 +111,7 @@ body {
     background: linear-gradient(135deg, #4f46e5, #818cf8);
 }
 
-/* ===== HỌC VIÊN ===== */
+/* ===== SINH VIÊN ===== */
 .student-welcome {
     background: linear-gradient(135deg, #059669, #34d399);
 }
@@ -157,20 +157,20 @@ body {
                     </p>
 
                     <p class="mb-0">
-                        Hãy bắt đầu quản lý học phần, bài tập và đánh giá năng lực học viên.
+                        Hãy bắt đầu quản lý học phần, bài tập và đánh giá năng lực sinh viên.
                     </p>
                 </div>
 
             <?php elseif ($role === 'student'): ?>
 
-                <!-- KHU VỰC CHÀO MỪNG RIÊNG CỦA HỌC VIÊN -->
+                <!-- KHU VỰC CHÀO MỪNG RIÊNG CỦA SINH VIÊN -->
                 <div class="welcome-card student-welcome">
                     <div class="welcome-icon">
                         <i class="fas fa-user-graduate"></i>
                     </div>
 
                     <h2 class="fw-bold mb-3">
-                        Xin chào Học viên <?= $fullName ?>!
+                        Xin chào <?= $fullName ?>!
                     </h2>
 
                     <p class="fs-5 mb-2">
@@ -188,5 +188,7 @@ body {
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <?php require __DIR__ . '/../src/View/layout/Footer.php'; ?>
 </body>
 </html>

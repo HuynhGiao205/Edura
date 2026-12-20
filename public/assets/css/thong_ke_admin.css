@@ -1,0 +1,118 @@
+
+body {
+    background: #f3f6f9;
+    font-family: 'Segoe UI', sans-serif;
+    overflow-x: hidden;
+    margin: 0;
+}
+
+.wrapper {
+    display: flex;
+    width: 100%;
+    min-height: calc(100vh - 64px);
+}
+
+.main-content {
+    width: 100%;
+    padding: 35px;
+    overflow-x: auto;
+}
+
+/* Khu vực chào mừng Admin riêng biệt */
+.welcome-card {
+    background: linear-gradient(135deg, #4e54c8, #8f94fb);
+    color: white;
+    border-radius: 18px;
+    padding: 30px;
+    margin-bottom: 30px;
+    box-shadow: 0 8px 20px rgba(78, 84, 200, 0.15);
+}
+
+.welcome-card h2 {
+    font-size: 28px;
+}
+
+.stat-card {
+    background: white;
+    border: none;
+    border-radius: 15px;
+    padding: 22px;
+    height: 100%;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.04);
+    transition: transform 0.2s;
+}
+
+.stat-card:hover {
+    transform: translateY(-4px);
+}
+
+.stat-icon {
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    font-size: 21px;
+    margin-bottom: 15px;
+}
+
+.stat-number {
+    font-size: 28px;
+    font-weight: 800;
+    color: #1e293b;
+}
+
+.stat-label {
+    color: #64748b;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.quick-card {
+    background: white;
+    border: none;
+    border-radius: 15px;
+    padding: 22px;
+    height: 100%;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.04);
+}
+
+.quick-link {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 15px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    text-decoration: none;
+    color: #334155;
+    margin-top: 12px;
+    transition: 0.2s;
+}
+
+.quick-link:hover {
+    background: #f8fafc;
+    border-color: #818cf8;
+    color: #4338ca;
+}
+
+.quick-link i {
+    font-size: 20px;
+    width: 25px;
+    text-align: center;
+}
+
+@media (max-width: 768px) {
+    .main-content {
+        padding: 18px;
+    }
+
+    .welcome-card {
+        padding: 22px;
+    }
+
+    .welcome-card h2 {
+        font-size: 23px;
+    }
+}

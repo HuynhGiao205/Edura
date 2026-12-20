@@ -1,119 +1,128 @@
+
 <?php
-ini_set('display_errors', 0);
-error_reporting(0);
-require __DIR__ . '/../../config/database.php';
-require __DIR__ . '/../../src/Auth.php';
-require __DIR__ . '/../../src/DanhGiaAgent.php';
 
 header('Content-Type: application/json; charset=utf-8');
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
 
-// Chỉ chấp nhận POST
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode([
-        'success' => false,
-        'error' => 'Phương thức yêu cầu không hợp lệ.'
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
-}
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../src/Auth.php';
+require_once __DIR__ . '/../../src/AI/Agent/DanhGiaAgent.php';
 
-Auth::require();
-
-// Kiểm tra CSRF token
-$csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-
-if (!Auth::verifyCsrfToken($csrfToken)) {
-    http_response_code(403);
-    echo json_encode([
-        'success' => false,
-        'error' => 'Phiên yêu cầu không hợp lệ. Vui lòng tải lại trang.'
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
-// Chỉ giảng viên và quản trị viên được chấm điểm hàng loạt
-$user = Auth::user();
-
-if (!in_array($user['role'] ?? '', ['teacher', 'admin'], true)) {
-    http_response_code(403);
-
-    echo json_encode([
-        'success' => false,
-        'error' => 'Bạn không có quyền sử dụng chức năng chấm điểm hàng loạt.'
-    ], JSON_UNESCAPED_UNICODE);
-
+function traJSONHangLoat(int $status, array $data): never
+{
+    http_response_code($status);
+    echo json_encode(
+        $data,
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+    );
     exit;
 }
 
 try {
-    if (ob_get_length()) ob_clean();
-    
-    // Lấy bài chưa có điểm theo quyền của người dùng
-if ($user['role'] === 'admin') {
-    $stmt = getDB()->query("
-        SELECT s.id
-        FROM submissions s
-        LEFT JOIN evaluations e ON e.submission_id = s.id
-        WHERE e.id IS NULL
-    ");
-} else {
-    $deptStmt = getDB()->prepare("
-        SELECT department
-        FROM users
-        WHERE id = ?
-        LIMIT 1
-    ");
-    $deptStmt->execute([$user['id']]);
+    Auth::require();
 
-    $department = trim((string)$deptStmt->fetchColumn());
-    $topics = array_filter(
-        array_map('trim', preg_split('/[,;]/', $department))
-    );
-
-    if (empty($topics)) {
-        throw new RuntimeException(
-            'Tài khoản chưa được cấu hình chuyên môn.'
-        );
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        traJSONHangLoat(405, ['success' => false, 'error' => 'Phương thức không hợp lệ.']);
     }
 
-    $placeholders = implode(',', array_fill(0, count($topics), '?'));
+    $user = Auth::user();
 
-    $stmt = getDB()->prepare("
+    if (!in_array($user['role'] ?? '', ['teacher', 'admin'], true)) {
+        traJSONHangLoat(403, ['success' => false, 'error' => 'Bạn không có quyền chấm điểm.']);
+    }
+
+    if (!Auth::verifyCsrfToken($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) {
+        traJSONHangLoat(403, ['success' => false, 'error' => 'CSRF token không hợp lệ.']);
+    }
+
+    $db = getDB();
+    $params = [];
+
+    $sql = "
         SELECT s.id
         FROM submissions s
         INNER JOIN questions q ON q.id = s.question_id
-        LEFT JOIN evaluations e ON e.submission_id = s.id
-        WHERE e.id IS NULL
-          AND q.topic IN ($placeholders)
-    ");
-    $stmt->execute($topics);
-}
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM evaluations e
+            WHERE e.submission_id = s.id
+        )
+        AND (
+            s.answer_text IS NULL
+            OR s.answer_text NOT LIKE '%BÀI THI BỊ HỦY%'
+        )
+    ";
 
-$pendingSubmissions = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    if (($user['role'] ?? '') === 'teacher') {
+        $stmt = $db->prepare("SELECT department FROM users WHERE id = ? LIMIT 1");
+        $stmt->execute([(int)$user['id']]);
+        $department = trim((string)$stmt->fetchColumn());
 
-    $count = 0;
+        $topics = array_values(array_filter(
+            array_map('trim', preg_split('/[,;]/', $department))
+        ));
+
+        if (empty($topics)) {
+            traJSONHangLoat(403, [
+                'success' => false,
+                'error' => 'Bạn chưa được phân công chủ đề chấm bài.'
+            ]);
+        }
+
+        $placeholders = implode(',', array_fill(0, count($topics), '?'));
+        $sql .= " AND q.topic IN ($placeholders)";
+        $params = $topics;
+    }
+
+    $sql .= " ORDER BY s.id ASC";
+
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    $submissionIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    if (empty($submissionIds)) {
+        traJSONHangLoat(200, [
+            'success' => true,
+            'message' => 'Không có bài nộp mới cần chấm.',
+            'count' => 0,
+            'error_count' => 0
+        ]);
+    }
+
     $agent = new DanhGiaAgent();
-    
-    // Chạy vòng lặp chấm từng bài
-    foreach ($pendingSubmissions as $id) {
+    $count = 0;
+    $errorCount = 0;
+
+    foreach ($submissionIds as $id) {
         try {
             $agent->chamDiem((int)$id);
             $count++;
-        } catch (Exception $e) {
-            // Bỏ qua nếu 1 bài bị lỗi, chạy tiếp bài khác
-            continue;
+        } catch (Throwable $e) {
+            $errorCount++;
+            error_log('[cham_diem_hang_loat] Bài nộp ' . $id . ': ' . $e->getMessage());
         }
     }
 
-    echo json_encode([
+    $message = "Đã chấm thành công {$count} bài nộp.";
+
+    if ($errorCount > 0) {
+        $message .= " Có {$errorCount} bài gặp lỗi, vui lòng kiểm tra lại.";
+    }
+
+    traJSONHangLoat(200, [
         'success' => true,
-        'message' => "Đã chấm xong $count bài nộp!"
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
+        'message' => $message,
+        'count' => $count,
+        'error_count' => $errorCount
+    ]);
 
 } catch (Throwable $e) {
-    if (ob_get_length()) ob_clean();
-    http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
-    exit;
+    error_log('[cham_diem_hang_loat] ' . $e->getMessage());
+
+    traJSONHangLoat(500, [
+        'success' => false,
+        'error' => 'Có lỗi xảy ra khi chấm điểm hàng loạt.'
+    ]);
 }

@@ -2,27 +2,34 @@
 require __DIR__ . '/../config/database.php';
 require __DIR__ . '/../src/Auth.php';
 
-// Xử lý logic đăng nhập
 $error = '';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
     $password = trim($_POST['password'] ?? '');
-    
+
     if (Auth::login($username, $password)) {
-        $role = Auth::user()['role'];
-        
-        // SỬA TẠI ĐÂY: Đưa tất cả về trang chủ (trang Xin chào) đầu tiên
-        if ($role === 'admin') {
-    header('Location: admin/index.php');
-} elseif ($role === 'teacher' || $role === 'student') {
-    header('Location: trang_chu.php');
-} else {
-    header('Location: dang_nhap.php');
-}
+        $user = Auth::user();
+        $role = $user['role'];
+
+        if (
+            $role === 'teacher' &&
+            (int)($user['must_change_password'] ?? 0) === 1
+        ) {
+            header('Location: doi_mat_khau_lan_dau.php');
+        } elseif ($role === 'admin') {
+            header('Location: admin/index.php');
+        } elseif ($role === 'teacher' || $role === 'student') {
+            header('Location: trang_chu.php');
+        } else {
+            header('Location: dang_nhap.php');
+        }
+
         exit;
-    } else {
-        $error = 'Tên đăng nhập hoặc mật khẩu không chính xác!';
     }
+
+    $error = $_SESSION['login_error'] ?? 'Đăng nhập thất bại.';
+    unset($_SESSION['login_error']);
 }
 ?>
 <!DOCTYPE html>
@@ -177,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="login-logo"><i class="fas fa-graduation-cap"></i> Edura AI</div>
             <?php if ($error): ?>
                 <div class="alert alert-danger py-2 text-center small fw-bold" style="background: rgba(220, 53, 69, 0.9); border: none; color: white; border-radius: 10px;">
-                    <i class="fas fa-exclamation-triangle me-1"></i> <?= $error ?>
+                    <i class="fas fa-exclamation-triangle me-1"></i> <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
                 </div>
             <?php endif; ?>
 

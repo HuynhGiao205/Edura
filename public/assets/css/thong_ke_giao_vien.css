@@ -1,0 +1,55 @@
+
+body {
+    background-color: #f3f6f9;
+    font-family: 'Segoe UI', sans-serif;
+    overflow-x: hidden;
+    margin: 0;
+    padding: 0;
+}
+
+.wrapper {
+    display: flex;
+    width: 100%;
+    min-height: calc(100vh - 64px);
+}
+
+.main-content {
+    width: 100%;
+    padding: 35px;
+    overflow-x: auto;
+}
+
+.stat-card {
+    border-radius: 12px;
+    border: none;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+}
+
+.stat-number {
+    font-size: 32px;
+    font-weight: 700;
+}
+
+.section-title {
+    font-weight: 700;
+    color: #253858;
+}
+
+.chart-container {
+    position: relative;
+    height: 350px;
+}
+
+.table thead th {
+    background: #f1f5f9;
+    white-space: nowrap;
+}
+
+.table td {
+    vertical-align: middle;
+}
+
+.section-note {
+    font-size: 13px;
+    color: #64748b;
+}

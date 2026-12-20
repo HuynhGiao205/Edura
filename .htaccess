@@ -1,0 +1,8 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteRule ^(config|database|scripts|src|vendor)(/|$) - [F,L,NC]
+    RewriteRule ^(\.env|\.git|\.gitignore|composer\.(json|lock)|README\.md|cay_thu_muc\.txt|edura_tree\.txt)(/|$) - [F,L,NC]
+</IfModule>

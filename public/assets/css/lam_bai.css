@@ -1,0 +1,25 @@
+
+.no-select {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+#timer-box {
+    font-size: 24px;
+    font-weight: 800;
+    padding: 10px 20px;
+    border-radius: 50px;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.timer-warning {
+    color: #dc3545;
+    animation: blink 1s infinite;
+}
+
+@keyframes blink {
+    50% {
+        opacity: 0.5;
+    }
+}

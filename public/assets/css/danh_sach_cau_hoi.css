@@ -1,0 +1,35 @@
+
+body {
+    background-color: #f3f6f9;
+    font-family: 'Segoe UI', sans-serif;
+    overflow-x: hidden;
+    margin: 0;
+    padding: 0;
+}
+
+.wrapper {
+    display: flex;
+    width: 100%;
+    min-height: calc(100vh - 64px);
+}
+
+.main-content {
+    width: 100%;
+    padding: 40px;
+    overflow-x: auto;
+}
+
+.accordion-button:not(.collapsed) {
+    background-color: #e7f1ff;
+    color: #0c63e4;
+}
+
+.question-content {
+    white-space: pre-wrap;
+}
+
+@media (max-width: 768px) {
+    .main-content {
+        padding: 15px;
+    }
+}

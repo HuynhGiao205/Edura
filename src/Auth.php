@@ -123,11 +123,12 @@ class Auth
         session_regenerate_id(true);
 
         $_SESSION['user'] = [
-            'id'        => $user['id'],
-            'username'  => $user['username'],
-            'role'      => $user['role'],
-            'full_name' => $user['full_name'],
-        ];
+    'id'                  => $user['id'],
+    'username'            => $user['username'],
+    'role'                => $user['role'],
+    'full_name'           => $user['full_name'],
+    'must_change_password' => (int)($user['must_change_password'] ?? 0),
+];
 
         unset($_SESSION['login_error']);
 
@@ -171,6 +172,19 @@ class Auth
             header('Location: ' . self::getBaseUrl() . '/dang_nhap.php');
             exit;
         }
+
+        // Bắt buộc giảng viên đổi mật khẩu lần đầu đăng nhập.
+$currentUser = self::user();
+$currentPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
+
+if (
+    ($currentUser['role'] ?? '') === 'teacher' &&
+    (int)($currentUser['must_change_password'] ?? 0) === 1 &&
+    $currentPage !== 'doi_mat_khau_lan_dau.php'
+) {
+    header('Location: ' . self::getBaseUrl() . '/doi_mat_khau_lan_dau.php');
+    exit;
+}
 
         // Kiểm tra chế độ bảo trì
         // Admin vẫn được phép truy cập
