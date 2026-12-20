@@ -1,4 +1,4 @@
-# Edura AI – Hệ thống đánh giá năng lực bằng AI
+# Edura AI – Hệ thống đánh giá năng lực và đánh giá tự động bằng AI dựa trên mô hình ngôn ngữ lớn, Agentic RAG và dữ liệu học tập đa nguồn
 
 ## 1. Giới thiệu
 
