@@ -51,13 +51,21 @@ function e($val) {
         rel="stylesheet"
     >
 
-    <link rel="stylesheet" href="../assets/css/ket_qua.css">
+    <link rel="stylesheet" href="../assets/css/ket_qua.css?v=20261226">
 </head>
 
 <body>
 
-<div
-    class="container main-container mt-5 mb-5"
+<?php require __DIR__ . '/../../src/Navbar.php'; ?>
+
+<div class="wrapper ket-qua-layout">
+
+    <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
+
+    <main class="ket-qua-main">
+
+        <div
+            class="container main-container mt-4 mb-5"
     id="ket-qua-config"
     data-csrf-token="<?= e($csrfToken) ?>"
     data-submission-id="<?= (int)$submissionId ?>"
@@ -376,6 +384,8 @@ function e($val) {
 
     <?php endif; ?>
 
+        </div>
+    </main>
 </div>
 
 

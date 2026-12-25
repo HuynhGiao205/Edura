@@ -1,4 +1,4 @@
-﻿body {
+body {
             background: #f4f7fb;
             font-family: 'Segoe UI', sans-serif;
         }
@@ -101,3 +101,135 @@
             background: #fee2e2;
             color: #991b1b;
         }
+/* =========================================
+   LAYOUT CHI TIẾT BÀI LÀM - ĐỒNG BỘ TRANG CHẤM ĐIỂM
+========================================= */
+
+.wrapper.ket-qua-layout {
+    display: flex !important;
+    align-items: flex-start !important;
+    width: 100%;
+    min-height: calc(100vh - 72px);
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    background: #f4f7fb;
+}
+
+/* Sidebar là con trực tiếp của wrapper */
+.wrapper.ket-qua-layout > .sidebar {
+    display: block;
+    flex: 0 0 270px !important;
+    width: 270px !important;
+    min-width: 270px !important;
+    max-width: 270px !important;
+    height: calc(100vh - 72px);
+    position: sticky !important;
+    top: 72px !important;
+    align-self: flex-start !important;
+    margin: 0 !important;
+}
+
+/* Nội dung chi tiết */
+.wrapper.ket-qua-layout > .ket-qua-main {
+    display: block !important;
+    flex: 1 1 0% !important;
+    width: 0;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 24px !important;
+    overflow-x: hidden;
+}
+
+.ket-qua-main .main-container {
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto 30px !important;
+    padding-top: 0 !important;
+}
+
+/* Màn hình nhỏ */
+@media (max-width: 768px) {
+    .wrapper.ket-qua-layout {
+        flex-direction: column !important;
+    }
+
+    .wrapper.ket-qua-layout > .sidebar {
+        position: relative !important;
+        top: 0 !important;
+        flex: 0 0 auto !important;
+        width: 100% !important;
+        min-width: 100% !important;
+        max-width: 100% !important;
+        height: auto;
+    }
+
+    .wrapper.ket-qua-layout > .ket-qua-main {
+        flex: 1 1 auto !important;
+        width: 100%;
+        padding: 15px !important;
+    }
+}
+/* Thanh dieu huong trang ket qua */
+.ket-qua-toolbar {
+    width: 100%;
+    padding: 18px 28px 0;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+}
+
+.btn-back-submissions {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 15px;
+    border: 1px solid #dbe3ed;
+    border-radius: 9px;
+    background: #fff;
+    color: #475569;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all .2s ease;
+}
+
+.btn-back-submissions:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #2563eb;
+    transform: translateX(-2px);
+}
+
+@media (max-width: 768px) {
+    .ket-qua-toolbar {
+        padding: 14px 15px 0;
+    }
+}
+
+/* FIX KHOANG CACH SIDEBAR VA NOI DUNG CHI TIET */
+
+/* Sidebar ngang dau vung noi dung, khong bi tut 72px */
+.wrapper.ket-qua-layout > .sidebar {
+    top: 0 !important;
+    height: calc(100vh - 96px) !important;
+}
+
+/* Thu hep khoang cach giua Sidebar va noi dung */
+.wrapper.ket-qua-layout > .ket-qua-main {
+    padding: 0 12px !important;
+    min-width: 0 !important;
+}
+
+/* Khung ket qua su dung toan bo chieu rong con lai */
+.ket-qua-main .main-container {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 24px 0 30px !important;
+    padding: 0 !important;
+}
+
+/* Nut quay lai can theo le noi dung */
+.ket-qua-toolbar {
+    padding: 18px 0 0 !important;
+}

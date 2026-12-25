@@ -207,7 +207,7 @@ class="nav-link <?= $currentPage === 'quan_ly_sinh_vien_admin.php' ? 'active' : 
             <li class="nav-item">
                 <a
                     href="/Edura/public/giang_vien/quan_ly_bai_nop.php"
-                    class="nav-link <?= $currentPage === 'quan_ly_bai_nop.php' ? 'active' : '' ?>"
+                    class="nav-link <?= in_array($currentPage, ['quan_ly_bai_nop.php', 'ket_qua.php'], true) ? 'active' : '' ?>"
                 >
                     <i class="fas fa-robot"></i>
                     Chấm điểm
