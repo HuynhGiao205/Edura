@@ -184,8 +184,8 @@ $homeLink = ($role === 'admin')
 
             <li class="nav-item">
                 <a
-                    href="/Edura/public/admin/quan_ly_hoc_vien_admin.php"
-                    class="nav-link <?= $currentPage === 'quan_ly_hoc_vien_admin.php' ? 'active' : '' ?>"
+                    href="/Edura/public/admin/quan_ly_sinh_vien_admin.php"
+class="nav-link <?= $currentPage === 'quan_ly_sinh_vien_admin.php' ? 'active' : '' ?>"
                 >
                     <i class="fas fa-user-graduate"></i>
                     Quản lý Sinh viên

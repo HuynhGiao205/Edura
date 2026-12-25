@@ -1,35 +1,914 @@
+/* =========================================================
+   EDURA AI - QUẢN LÝ CÂU HỎI
+   File: public/assets/css/danh_sach_cau_hoi.css
+   ========================================================= */
+
+:root {
+    --question-primary: #6c5ce7;
+    --question-primary-dark: #5544cf;
+    --question-primary-light: #f0edff;
+    --question-secondary: #8b7cf6;
+
+    --question-text: #25233a;
+    --question-muted: #85839a;
+
+    --question-border: #eceaf3;
+    --question-bg: #f7f7fc;
+    --question-white: #ffffff;
+
+    --question-success: #16a47a;
+    --question-danger: #e05260;
+    --question-warning: #e5a23b;
+    --question-info: #3498db;
+
+    --question-radius: 16px;
+    --question-shadow: 0 5px 22px rgba(45, 35, 100, 0.055);
+}
+
+/* =========================================================
+   1. TỔNG THỂ
+   ========================================================= */
 
 body {
-    background-color: #f3f6f9;
-    font-family: 'Segoe UI', sans-serif;
-    overflow-x: hidden;
-    margin: 0;
-    padding: 0;
+    background: var(--question-bg);
+    color: var(--question-text);
+    font-family: "Segoe UI", Arial, sans-serif;
 }
 
 .wrapper {
     display: flex;
-    width: 100%;
-    min-height: calc(100vh - 64px);
+    min-height: 100vh;
 }
 
-.main-content {
-    width: 100%;
-    padding: 40px;
-    overflow-x: auto;
+.main-content.question-page {
+    flex: 1;
+    min-width: 0;
+    padding: 30px 34px;
+    margin-left: 0;
 }
 
-.accordion-button:not(.collapsed) {
-    background-color: #e7f1ff;
-    color: #0c63e4;
+/* =========================================================
+   2. TIÊU ĐỀ TRANG
+   ========================================================= */
+
+.question-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 22px;
+    margin-bottom: 25px;
+}
+
+.question-heading-info {
+    display: flex;
+    align-items: center;
+    gap: 17px;
+}
+
+.question-heading-icon {
+    width: 58px;
+    height: 58px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 17px;
+    color: #fff;
+    font-size: 23px;
+    background: linear-gradient(135deg, #7867ef, #5543cf);
+    box-shadow: 0 7px 17px rgba(108, 92, 231, 0.22);
+}
+
+.question-eyebrow {
+    color: var(--question-primary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.3px;
+    margin-bottom: 5px;
+}
+
+.question-heading-info h1 {
+    color: var(--question-text);
+    font-size: 27px;
+    font-weight: 800;
+    margin: 0 0 5px;
+    letter-spacing: -0.5px;
+}
+
+.question-heading-info p {
+    color: var(--question-muted);
+    font-size: 14px;
+    margin: 0;
+}
+
+.question-heading-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* =========================================================
+   3. BUTTON
+   ========================================================= */
+
+.question-btn {
+    min-height: 43px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    padding: 10px 17px;
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.question-btn-primary {
+    color: #fff;
+    background: linear-gradient(135deg, #7867ef, #5e4bd5);
+    box-shadow: 0 4px 12px rgba(108, 92, 231, 0.18);
+}
+
+.question-btn-primary:hover {
+    color: #fff;
+    background: linear-gradient(135deg, #6654dc, #4e3cc5);
+    transform: translateY(-2px);
+    box-shadow: 0 7px 16px rgba(108, 92, 231, 0.25);
+}
+
+.question-btn-outline {
+    color: var(--question-primary);
+    background: #fff;
+    border-color: #ded9fa;
+}
+
+.question-btn-outline:hover {
+    color: var(--question-primary-dark);
+    background: var(--question-primary-light);
+    border-color: var(--question-primary);
+    transform: translateY(-2px);
+}
+
+/* =========================================================
+   4. THÔNG BÁO
+   ========================================================= */
+
+.question-alert {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 14px 17px;
+    padding-right: 43px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.question-alert > i {
+    margin-top: 2px;
+    font-size: 16px;
+}
+
+.question-alert-success {
+    color: #137c60;
+    background: #eaf8f2;
+    border: 1px solid #ccefe1;
+}
+
+.question-alert-warning {
+    color: #936316;
+    background: #fff8e9;
+    border: 1px solid #f5e5bb;
+}
+
+.question-alert-rejected {
+    display: block;
+    color: #d34c5a;
+    margin-top: 4px;
+}
+
+.question-alert-close {
+    position: absolute;
+    top: 11px;
+    right: 13px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    opacity: 0.65;
+    cursor: pointer;
+}
+
+.question-alert-close:hover {
+    opacity: 1;
+}
+
+/* =========================================================
+   5. THẺ THỐNG KÊ
+   ========================================================= */
+
+.question-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(180px, 1fr));
+    gap: 17px;
+    margin-bottom: 23px;
+}
+
+.question-stat-card {
+    min-height: 108px;
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    padding: 20px 23px;
+    background: var(--question-white);
+    border: 1px solid var(--question-border);
+    border-radius: var(--question-radius);
+    box-shadow: var(--question-shadow);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.question-stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 25px rgba(45, 35, 100, 0.09);
+}
+
+.question-stat-icon {
+    width: 51px;
+    height: 51px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 15px;
+    font-size: 20px;
+}
+
+.question-stat-purple {
+    color: #6c5ce7;
+    background: #f0edff;
+}
+
+.question-stat-blue {
+    color: #3289cf;
+    background: #eaf4ff;
+}
+
+.question-stat-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.question-stat-info span {
+    color: var(--question-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.question-stat-info strong {
+    color: var(--question-text);
+    font-size: 27px;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+/* =========================================================
+   6. KHUNG DANH SÁCH
+   ========================================================= */
+
+.question-content-card {
+    padding: 23px;
+    background: #fff;
+    border: 1px solid var(--question-border);
+    border-radius: var(--question-radius);
+    box-shadow: var(--question-shadow);
+}
+
+.question-content-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 17px;
+    margin-bottom: 22px;
+}
+
+.question-content-header h2 {
+    color: var(--question-text);
+    font-size: 18px;
+    font-weight: 800;
+    margin: 0 0 6px;
+}
+
+.question-content-header p {
+    color: var(--question-muted);
+    font-size: 13px;
+    margin: 0;
+}
+
+/* =========================================================
+   7. TÌM KIẾM
+   ========================================================= */
+
+.question-search {
+    width: min(100%, 330px);
+    min-height: 43px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 13px;
+    background: #fafaff;
+    border: 1px solid #e9e6f4;
+    border-radius: 11px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.question-search:focus-within {
+    border-color: var(--question-primary);
+    box-shadow: 0 0 0 3px rgba(108, 92, 231, 0.09);
+}
+
+.question-search > i {
+    color: #9894ad;
+    font-size: 14px;
+}
+
+.question-search input {
+    width: 100%;
+    min-width: 0;
+    height: 41px;
+    padding: 0;
+    color: var(--question-text);
+    font-size: 13px;
+    background: transparent;
+    border: 0;
+    outline: none;
+}
+
+.question-search input::placeholder {
+    color: #aaa7b9;
+}
+
+.question-search button {
+    padding: 4px;
+    color: #918da5;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+
+.question-search button:hover {
+    color: var(--question-danger);
+}
+
+.question-search button[hidden] {
+    display: none !important;
+}
+
+/* =========================================================
+   8. ACCORDION CHỦ ĐỀ
+   ========================================================= */
+
+.question-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.question-topic-item {
+    overflow: hidden;
+    border: 1px solid #eae7f4 !important;
+    border-radius: 13px !important;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(45, 35, 100, 0.025);
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.question-topic-item:hover {
+    border-color: #d5cef9 !important;
+}
+
+.question-topic-item[hidden] {
+    display: none !important;
+}
+
+.question-topic-button {
+    min-height: 68px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px 19px !important;
+    color: var(--question-text) !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    font-size: 14px !important;
+}
+
+.question-topic-button::after {
+    width: 13px;
+    height: 13px;
+    background-size: 13px;
+}
+
+.question-topic-button:not(.collapsed) {
+    color: var(--question-primary-dark) !important;
+    background: #faf9ff !important;
+    border-bottom: 1px solid #eeeafb;
+}
+
+.question-topic-icon {
+    width: 37px;
+    height: 37px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #8069e9;
+    background: #f0edff;
+    border-radius: 11px;
+    font-size: 15px;
+}
+
+.question-topic-name {
+    font-weight: 750;
+    overflow-wrap: anywhere;
+}
+
+.question-topic-count {
+    flex-shrink: 0;
+    margin-left: 3px;
+    padding: 5px 11px;
+    color: #6552d1;
+    background: #f0edff;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 750;
+}
+
+/* =========================================================
+   9. BẢNG CÂU HỎI
+   ========================================================= */
+
+.question-topic-body {
+    padding: 0 !important;
+}
+
+.question-table {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.question-table thead th {
+    padding: 14px 15px;
+    color: #77738e;
+    background: #f8f7fc;
+    border-bottom: 1px solid #eceaf3;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+    white-space: nowrap;
+}
+
+.question-table tbody td {
+    padding: 15px;
+    color: var(--question-text);
+    background: #fff;
+    border-bottom: 1px solid #f0eef5;
+    font-size: 13px;
+    vertical-align: middle;
+}
+
+.question-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.question-table tbody tr {
+    transition: background 0.18s ease;
+}
+
+.question-table tbody tr:hover td {
+    background: #faf9ff;
+}
+
+.question-table tbody tr[hidden] {
+    display: none !important;
+}
+
+.question-col-id {
+    width: 110px;
+}
+
+.question-col-deadline {
+    width: 175px;
+}
+
+.question-col-actions {
+    width: 155px;
+    text-align: center;
+}
+
+.question-id {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 9px;
+    color: #6552d1;
+    background: #f1efff;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 800;
 }
 
 .question-content {
-    white-space: pre-wrap;
+    max-width: 600px;
+    color: #373449;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
 }
 
+.question-attachment {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    color: #6c5ce7;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.question-deadline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 9px;
+    color: #bd5662;
+    background: #fff0f1;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.question-no-deadline {
+    display: inline-flex;
+    padding: 6px 10px;
+    color: #858196;
+    background: #f1f0f5;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+/* =========================================================
+   10. NÚT HÀNH ĐỘNG
+   ========================================================= */
+
+.question-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+}
+
+.question-delete-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.question-action-btn {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.question-action-view {
+    color: #258ab7;
+    background: #eaf7fc;
+    border-color: #d8f0f8;
+}
+
+.question-action-view:hover {
+    color: #fff;
+    background: #258ab7;
+}
+
+.question-action-edit {
+    color: #b98227;
+    background: #fff7e9;
+    border-color: #f7ebd1;
+}
+
+.question-action-edit:hover {
+    color: #fff;
+    background: #d99a36;
+}
+
+.question-action-delete {
+    color: #d44e5b;
+    background: #fff0f1;
+    border-color: #f9dfe2;
+}
+
+.question-action-delete:hover {
+    color: #fff;
+    background: #d94e5b;
+}
+
+/* =========================================================
+   11. CHÂN CHỦ ĐỀ
+   ========================================================= */
+
+.question-topic-footer {
+    padding: 11px 15px;
+    color: #8c899d;
+    background: #fcfbff;
+    border-top: 1px solid #f0eef5;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* =========================================================
+   12. TRẠNG THÁI RỖNG
+   ========================================================= */
+
+.question-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 65px 20px;
+    text-align: center;
+}
+
+.question-empty-icon {
+    width: 75px;
+    height: 75px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 18px;
+    color: #8575e8;
+    background: #f1efff;
+    border-radius: 23px;
+    font-size: 29px;
+}
+
+.question-empty h3 {
+    margin: 0 0 9px;
+    color: var(--question-text);
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.question-empty p {
+    max-width: 440px;
+    margin: 0 0 20px;
+    color: var(--question-muted);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.question-no-result {
+    padding: 35px 15px;
+    color: #9692a7;
+    text-align: center;
+}
+
+.question-no-result[hidden] {
+    display: none !important;
+}
+
+.question-no-result i {
+    margin-bottom: 12px;
+    color: #a69be8;
+    font-size: 27px;
+}
+
+.question-no-result p {
+    margin: 0;
+    font-size: 13px;
+}
+
+/* =========================================================
+   13. MODAL XEM TRƯỚC
+   ========================================================= */
+
+.modal-content {
+    overflow: hidden;
+    border: 0;
+    border-radius: 16px;
+    box-shadow: 0 15px 50px rgba(35, 28, 80, 0.16);
+}
+
+.modal-header {
+    padding: 17px 21px;
+    background: #faf9ff;
+    border-bottom: 1px solid #eeebf6;
+}
+
+.modal-title {
+    color: var(--question-text);
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.modal-body {
+    color: #49465d;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.modal-footer {
+    border-top: 1px solid #eeebf6;
+}
+
+/* =========================================================
+   14. RESPONSIVE - TABLET
+   ========================================================= */
+
+@media (max-width: 992px) {
+    .main-content.question-page {
+        padding: 24px 20px;
+    }
+
+    .question-heading-info h1 {
+        font-size: 24px;
+    }
+
+    .question-content-card {
+        padding: 19px;
+    }
+
+    .question-table {
+        min-width: 760px;
+    }
+
+    .question-content {
+        max-width: 430px;
+    }
+}
+
+/* =========================================================
+   15. RESPONSIVE - MOBILE
+   ========================================================= */
+
 @media (max-width: 768px) {
-    .main-content {
-        padding: 15px;
+    .main-content.question-page {
+        padding: 18px 13px;
+    }
+
+    .question-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 17px;
+    }
+
+    .question-heading-info {
+        align-items: flex-start;
+    }
+
+    .question-heading-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        font-size: 19px;
+    }
+
+    .question-heading-info h1 {
+        font-size: 22px;
+    }
+
+    .question-heading-info p {
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .question-heading-actions {
+        width: 100%;
+    }
+
+    .question-heading-actions .question-btn {
+        flex: 1;
+        padding: 10px 11px;
+        font-size: 12px;
+    }
+
+    .question-stats {
+        gap: 10px;
+    }
+
+    .question-stat-card {
+        min-height: 90px;
+        gap: 10px;
+        padding: 13px;
+    }
+
+    .question-stat-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        font-size: 16px;
+    }
+
+    .question-stat-info span {
+        font-size: 11px;
+    }
+
+    .question-stat-info strong {
+        font-size: 23px;
+    }
+
+    .question-content-card {
+        padding: 15px 12px;
+    }
+
+    .question-content-header {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .question-search {
+        width: 100%;
+    }
+
+    .question-topic-button {
+        min-height: 60px;
+        gap: 9px;
+        padding: 12px !important;
+    }
+
+    .question-topic-icon {
+        width: 32px;
+        height: 32px;
+        font-size: 13px;
+    }
+
+    .question-topic-name {
+        font-size: 12px;
+    }
+
+    .question-topic-count {
+        padding: 4px 8px;
+        font-size: 10px;
+    }
+
+    .question-table {
+        min-width: 720px;
+    }
+
+    .question-empty {
+        padding: 45px 12px;
+    }
+}
+
+/* =========================================================
+   16. RESPONSIVE - MOBILE NHỎ
+   ========================================================= */
+
+@media (max-width: 420px) {
+    .question-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .question-stat-card {
+        min-height: 78px;
+    }
+
+    .question-heading-actions {
+        flex-direction: column;
+    }
+
+    .question-heading-actions .question-btn {
+        width: 100%;
+    }
+
+    .question-topic-count {
+        margin-left: auto;
+    }
+
+    .question-content-card {
+        padding: 13px 9px;
     }
 }

@@ -122,7 +122,7 @@ class ThongKeRepository
             WHERE 1=1
               AND $valid
               $scopeSql
-        ", $queryParams);
+        ", $queryParams)[0] ?? [];
 
         // Thống kê xếp loại đã công bố.
         $official = $this->query("

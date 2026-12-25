@@ -22,6 +22,7 @@ if (isset($result['error'])) {
 $data = $result['data'];
 $hasEvaluation = $result['hasEvaluation'];
 $isPublished = $result['isPublished'];
+$isCancelled = $result['isCancelled'] ?? false;
 
 function e($val) {
     return htmlspecialchars(
@@ -85,6 +86,17 @@ function e($val) {
         <div class="card-body p-4">
 
             <h2 class="fw-bold mb-4">Chi tiết bài làm</h2>
+
+<?php if ($isCancelled): ?>
+    <div class="alert alert-danger d-flex align-items-center gap-2 mb-4">
+        <i class="fas fa-exclamation-triangle"></i>
+        <div>
+            <strong>Bài làm đã bị hủy.</strong>
+            Bài thi bị đánh dấu hủy do sinh viên rời khỏi màn hình thi.
+            Dữ liệu bài làm và kết quả chấm vẫn được giữ lại để giảng viên xem xét.
+        </div>
+    </div>
+<?php endif; ?>
 
             <div class="question-box">
 

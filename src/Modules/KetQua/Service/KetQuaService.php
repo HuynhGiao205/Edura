@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . '/../Repository/KetQuaRepository.php';
@@ -23,18 +24,29 @@ class KetQuaService
             return ['error' => 'Không tìm thấy bài làm.'];
         }
 
+        // Kiểm tra quyền xem bài làm của sinh viên.
         if (
-            $user['role'] === 'student' &&
+            ($user['role'] ?? '') === 'student' &&
             (int)$data['user_id'] !== (int)$user['id']
         ) {
             return ['error' => 'Bạn không có quyền xem bài làm này.'];
         }
 
-        if (
-            stripos((string)($data['answer_text'] ?? ''), 'BÀI THI BỊ HỦY') !== false
-        ) {
-            return ['error' => 'Bài làm này đã bị hủy, không thể xem kết quả.'];
-        }
+        // Nhận diện bài thi đã bị hủy.
+        $answerText = (string)($data['answer_text'] ?? '');
+
+        $isCancelled = (
+            stripos($answerText, 'BÀI THI BỊ HỦY') !== false
+        );
+
+        // Xóa dấu đánh dấu hủy khỏi phần nội dung bài làm khi hiển thị.
+        $data['answer_text'] = trim(
+            preg_replace(
+                '/\s*\[BÀI THI BỊ HỦY[^\]]*\]\s*/iu',
+                "\n",
+                $answerText
+            )
+        );
 
         $hasEvaluation = $data['score'] !== null;
 
@@ -43,6 +55,11 @@ class KetQuaService
             (int)($data['is_published'] ?? 0) === 1
         );
 
-        return compact('data', 'hasEvaluation', 'isPublished');
+        return [
+            'data' => $data,
+            'hasEvaluation' => $hasEvaluation,
+            'isPublished' => $isPublished,
+            'isCancelled' => $isCancelled
+        ];
     }
 }

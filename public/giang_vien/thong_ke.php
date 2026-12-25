@@ -1,3 +1,4 @@
+
 <?php
 require __DIR__ . '/../../config/database.php';
 require __DIR__ . '/../../src/Auth.php';
@@ -26,7 +27,6 @@ $data = (new ThongKeService())->layDuLieu(
 );
 
 $availableCourses = $data['availableCourses'];
-
 $canViewStats = $data['canViewStats'];
 $selectedCourseId = $data['selectedCourseId'];
 
@@ -43,30 +43,22 @@ $officialColors = $data['officialColors'];
 $analysisLabels = $data['analysisLabels'];
 $analysisData = $data['analysisData'];
 $analysisColors = $data['analysisColors'];
-
 ?>
+
 <!DOCTYPE html>
 <html lang="vi">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>Thống kê Năng lực - Edura AI</title>
+    <title>Thống kê năng lực - Edura AI</title>
 
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 
-    <link
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
-        rel="stylesheet"
-    >
+    <link rel="stylesheet" href="/Edura/public/assets/css/thong_ke_giao_vien.css?v=2">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-
- <link rel="stylesheet" href="../assets/css/thong_ke_giao_vien.css">
 </head>
 
 <body>
@@ -77,157 +69,289 @@ $analysisColors = $data['analysisColors'];
 
     <?php require __DIR__ . '/../../src/Sidebar.php'; ?>
 
-    <div
-    class="main-content"
-    id="stats-chart-data"
-    data-official-labels="<?= e(json_encode($officialLabels, JSON_UNESCAPED_UNICODE)) ?>"
-    data-official-data="<?= e(json_encode($officialData)) ?>"
-    data-official-colors="<?= e(json_encode($officialColors)) ?>"
-    data-analysis-labels="<?= e(json_encode($analysisLabels, JSON_UNESCAPED_UNICODE)) ?>"
-    data-analysis-data="<?= e(json_encode($analysisData)) ?>"
-    data-analysis-colors="<?= e(json_encode($analysisColors)) ?>"
->
+    <main
+        class="main-content"
+        id="stats-chart-data"
+        data-official-labels="<?= e(json_encode($officialLabels, JSON_UNESCAPED_UNICODE)) ?>"
+        data-official-data="<?= e(json_encode($officialData)) ?>"
+        data-official-colors="<?= e(json_encode($officialColors)) ?>"
+        data-analysis-labels="<?= e(json_encode($analysisLabels, JSON_UNESCAPED_UNICODE)) ?>"
+        data-analysis-data="<?= e(json_encode($analysisData)) ?>"
+        data-analysis-colors="<?= e(json_encode($analysisColors)) ?>"
+    >
 
-    <?php require __DIR__ . '/../../src/View/components/thongke/BoLocHocPhan.php'; ?>
+        <?php require __DIR__ . '/../../src/View/components/thongke/BoLocHocPhan.php'; ?>
 
-    <?php if (!$canViewStats): ?>
+        <?php if (!$canViewStats): ?>
 
-            <div class="alert alert-warning shadow-sm">
-                <i class="fas fa-exclamation-triangle me-2"></i>
-                Bạn chưa được phân công chủ đề chuyên môn hoặc chưa có chủ đề phù hợp để thống kê.
+            <div class="stats-empty-alert">
+                <span class="stats-empty-alert__icon">
+                    <i class="fas fa-circle-info"></i>
+                </span>
+
+                <div>
+                    <strong>Chưa có dữ liệu thống kê</strong>
+                    <p class="mb-0">
+                        Bạn chưa được phân công chủ đề chuyên môn hoặc chưa có chủ đề phù hợp để thống kê.
+                    </p>
+                </div>
             </div>
 
         <?php else: ?>
 
-            <h5 class="section-title mb-3">
-                <i class="fas fa-chart-line me-2"></i>
-                Tổng quan kết quả
-            </h5>
+            <!-- TỔNG QUAN -->
 
-            <div class="row g-3 mb-4">
+            <section class="stats-overview">
 
-                <div class="col-xl col-md-4 col-6">
-                    <div class="card stat-card text-center p-3 h-100">
-                        <div class="text-muted">Tổng bài nộp</div>
-                        <div class="stat-number text-primary">
-                            <?= $totalCount ?>
-                        </div>
+                <div class="stats-section-heading">
+                    <div>
+                        <span class="stats-eyebrow">TỔNG QUAN</span>
+                        <h2>Tình hình đánh giá</h2>
+                        <p>
+                            Theo dõi tiến độ chấm bài và kết quả học tập trong học phần.
+                        </p>
                     </div>
+
+                    <span class="stats-heading-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </span>
                 </div>
 
-                <div class="col-xl col-md-4 col-6">
-                    <div class="card stat-card text-center p-3 h-100">
-                        <div class="text-muted">Đã chấm</div>
-                        <div class="stat-number text-success">
-                            <?= $gradedCount ?>
-                        </div>
-                    </div>
-                </div>
+                <div class="stats-kpi-grid">
 
-                <div class="col-xl col-md-4 col-6">
-                    <div class="card stat-card text-center p-3 h-100">
-                        <div class="text-muted">Chờ chấm</div>
-                        <div class="stat-number text-warning">
-                            <?= $pendingCount ?>
+                    <article class="stats-kpi stats-kpi--purple">
+                        <div class="stats-kpi__top">
+                            <span class="stats-kpi__label">Tổng bài nộp</span>
+                            <span class="stats-kpi__icon">
+                                <i class="fas fa-file-arrow-up"></i>
+                            </span>
                         </div>
-                    </div>
-                </div>
 
-                <div class="col-xl col-md-6 col-6">
-                    <div class="card stat-card text-center p-3 h-100">
-                        <div class="text-muted">Đã công bố</div>
-                        <div class="stat-number text-info">
-                            <?= $publishedCount ?>
+                        <div class="stats-kpi__value">
+                            <?= (int)$totalCount ?>
                         </div>
-                    </div>
-                </div>
 
-                <div class="col-xl col-md-6 col-12">
-                    <div class="card stat-card text-center p-3 h-100">
-                        <div class="text-muted">Điểm TB chính thức</div>
-                        <div class="stat-number text-dark">
+                        <div class="stats-kpi__hint">
+                            Tổng số bài sinh viên đã nộp
+                        </div>
+                    </article>
+
+                    <article class="stats-kpi stats-kpi--green">
+                        <div class="stats-kpi__top">
+                            <span class="stats-kpi__label">Đã chấm</span>
+                            <span class="stats-kpi__icon">
+                                <i class="fas fa-check-double"></i>
+                            </span>
+                        </div>
+
+                        <div class="stats-kpi__value">
+                            <?= (int)$gradedCount ?>
+                        </div>
+
+                        <div class="stats-kpi__hint">
+                            Bài đã có kết quả đánh giá
+                        </div>
+                    </article>
+
+                    <article class="stats-kpi stats-kpi--orange">
+                        <div class="stats-kpi__top">
+                            <span class="stats-kpi__label">Chờ chấm</span>
+                            <span class="stats-kpi__icon">
+                                <i class="fas fa-hourglass-half"></i>
+                            </span>
+                        </div>
+
+                        <div class="stats-kpi__value">
+                            <?= (int)$pendingCount ?>
+                        </div>
+
+                        <div class="stats-kpi__hint">
+                            Bài đang chờ được đánh giá
+                        </div>
+                    </article>
+
+                    <article class="stats-kpi stats-kpi--blue">
+                        <div class="stats-kpi__top">
+                            <span class="stats-kpi__label">Đã công bố</span>
+                            <span class="stats-kpi__icon">
+                                <i class="fas fa-bullhorn"></i>
+                            </span>
+                        </div>
+
+                        <div class="stats-kpi__value">
+                            <?= (int)$publishedCount ?>
+                        </div>
+
+                        <div class="stats-kpi__hint">
+                            Kết quả sinh viên đã xem được
+                        </div>
+                    </article>
+
+                    <article class="stats-kpi stats-kpi--pink">
+                        <div class="stats-kpi__top">
+                            <span class="stats-kpi__label">Điểm TB chính thức</span>
+                            <span class="stats-kpi__icon">
+                                <i class="fas fa-star"></i>
+                            </span>
+                        </div>
+
+                        <div class="stats-kpi__value">
                             <?= $averageScore !== null
-                                ? number_format($averageScore, 2)
+                                ? number_format((float)$averageScore, 2)
                                 : '--' ?>
                         </div>
+
+                        <div class="stats-kpi__hint">
+                            Tính trên kết quả đã công bố
+                        </div>
+                    </article>
+
+                </div>
+            </section>
+
+            <!-- BIỂU ĐỒ -->
+
+            <section class="stats-charts-section">
+
+                <div class="stats-section-heading">
+                    <div>
+                        <span class="stats-eyebrow">PHÂN TÍCH DỮ LIỆU</span>
+                        <h2>Phân bố năng lực</h2>
+                        <p>
+                            Đối chiếu kết quả chính thức với dữ liệu đánh giá từ AI.
+                        </p>
                     </div>
                 </div>
 
-            </div>
+                <div class="row g-4">
 
-            <!-- BIỂU ĐỒ CHÍNH THỨC -->
+                    <!-- KẾT QUẢ CHÍNH THỨC -->
 
-            <div class="card stat-card p-4 mb-4">
+                    <div class="col-12 col-xxl-6">
 
-                <h5 class="section-title mb-2">
-                    <i class="fas fa-chart-pie me-2"></i>
-                    Phân loại năng lực - Kết quả chính thức
-                </h5>
+                        <article class="stats-chart-card h-100">
 
-                <p class="section-note">
-                    Chỉ tính các bài đã được giảng viên công bố kết quả.
-                </p>
+                            <div class="stats-chart-card__header">
 
-                <?php if (empty($officialData)): ?>
+                                <div class="stats-chart-card__title-wrap">
 
-                    <div class="text-center py-5 text-muted">
-                        <i class="fas fa-chart-pie fa-3x mb-3 opacity-50"></i>
-                        <h6>Chưa có kết quả chính thức để thống kê.</h6>
+                                    <span class="stats-chart-card__icon stats-chart-card__icon--official">
+                                        <i class="fas fa-award"></i>
+                                    </span>
+
+                                    <div>
+                                        <h3>Phân loại năng lực</h3>
+                                        <span class="stats-chart-tag">
+                                            KẾT QUẢ CHÍNH THỨC
+                                        </span>
+                                    </div>
+
+                                </div>
+
+                                <span class="stats-chart-card__index">01</span>
+
+                            </div>
+
+                            <p class="stats-chart-description">
+                                Chỉ tính các bài đã được giảng viên công bố kết quả.
+                            </p>
+
+                            <?php if (empty($officialData)): ?>
+
+                                <div class="stats-chart-empty">
+                                    <span>
+                                        <i class="fas fa-chart-pie"></i>
+                                    </span>
+
+                                    <strong>Chưa có kết quả chính thức</strong>
+
+                                    <p>
+                                        Khi có bài được công bố, biểu đồ sẽ hiển thị phân bố năng lực tại đây.
+                                    </p>
+                                </div>
+
+                            <?php else: ?>
+
+                                <div class="stats-chart-container">
+                                    <canvas id="officialChart"></canvas>
+                                </div>
+
+                            <?php endif; ?>
+
+                        </article>
+
                     </div>
 
-                <?php else: ?>
+                    <!-- PHÂN TÍCH AI -->
 
-                    <div class="chart-container">
-                        <canvas id="officialChart"></canvas>
+                    <div class="col-12 col-xxl-6">
+
+                        <article class="stats-chart-card h-100">
+
+                            <div class="stats-chart-card__header">
+
+                                <div class="stats-chart-card__title-wrap">
+
+                                    <span class="stats-chart-card__icon stats-chart-card__icon--ai">
+                                        <i class="fas fa-wand-magic-sparkles"></i>
+                                    </span>
+
+                                    <div>
+                                        <h3>Phân tích năng lực từ AI</h3>
+                                        <span class="stats-chart-tag stats-chart-tag--ai">
+                                            DỮ LIỆU AI
+                                        </span>
+                                    </div>
+
+                                </div>
+
+                                <span class="stats-chart-card__index">02</span>
+
+                            </div>
+
+                            <p class="stats-chart-description">
+                                Bao gồm tất cả bài đã chấm, kể cả bài chưa được công bố.
+                                Biểu đồ hỗ trợ giảng viên theo dõi và rà soát kết quả AI.
+                            </p>
+
+                            <?php if (empty($analysisData)): ?>
+
+                                <div class="stats-chart-empty">
+                                    <span>
+                                        <i class="fas fa-robot"></i>
+                                    </span>
+
+                                    <strong>Chưa có dữ liệu đánh giá AI</strong>
+
+                                    <p>
+                                        Sau khi có bài được AI đánh giá, dữ liệu phân bố năng lực sẽ xuất hiện tại đây.
+                                    </p>
+                                </div>
+
+                            <?php else: ?>
+
+                                <div class="stats-chart-container">
+                                    <canvas id="analysisChart"></canvas>
+                                </div>
+
+                            <?php endif; ?>
+
+                        </article>
+
                     </div>
 
-                <?php endif; ?>
-
-            </div>
-
-            <!-- BIỂU ĐỒ AI -->
-
-            <div class="card stat-card p-4 mb-4">
-
-                <h5 class="section-title mb-2">
-                    <i class="fas fa-robot me-2"></i>
-                    Phân tích năng lực từ AI
-                </h5>
-
-                <p class="section-note">
-                    Bao gồm tất cả bài đã chấm, kể cả bài chưa được công bố.
-                    Biểu đồ phục vụ giảng viên theo dõi và rà soát kết quả AI.
-                </p>
-
-                <?php if (empty($analysisData)): ?>
-
-                    <div class="text-center py-5 text-muted">
-                        <i class="fas fa-chart-bar fa-3x mb-3 opacity-50"></i>
-                        <h6>Chưa có dữ liệu đánh giá AI.</h6>
-                    </div>
-
-                <?php else: ?>
-
-                    <div class="chart-container">
-                        <canvas id="analysisChart"></canvas>
-                    </div>
-
-                <?php endif; ?>
-
-            </div>
+                </div>
+            </section>
 
         <?php endif; ?>
 
-    </div>
-
+    </main>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="../assets/js/thong_ke_giao_vien.js"></script>
 
+<?php require __DIR__ . '/../../src/View/layout/Footer.php'; ?>
 
-    <?php require __DIR__ . '/../../src/View/layout/Footer.php'; ?>
 </body>
 </html>

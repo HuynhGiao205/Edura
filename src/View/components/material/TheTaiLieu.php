@@ -1,10 +1,10 @@
 
 <?php
-$materialId = (int)$m['id'];
-$materialTopic = (string)($m['topic'] ?? '');
+$materialId = (int) $m['id'];
+$materialTopic = (string) ($m['topic'] ?? '');
 $validFiles = getStoredFiles($m['file_path'] ?? null);
 $fileCount = count($validFiles);
-$materialTitle = (string)($m['title'] ?? $materialTopic);
+$materialTitle = (string) ($m['title'] ?? $materialTopic);
 
 $searchText = mb_strtolower(
     $materialTitle . ' ' . $materialTopic . ' ' . $materialId,
@@ -16,42 +16,55 @@ $searchText = mb_strtolower(
          data-topic="<?= e($materialTopic) ?>"
          data-search="<?= e($searchText) ?>">
 
-    <div class="d-flex justify-content-between align-items-start gap-3">
-        <div class="d-flex align-items-center gap-3">
+    <!-- Thông tin tài liệu -->
+    <div class="material-card-main">
+
+        <div class="material-card-info">
             <div class="material-icon">
                 <i class="fas fa-file-lines"></i>
             </div>
 
-            <div>
-                <h6 class="fw-bold mb-2"><?= e($materialTitle) ?></h6>
+            <div class="material-details">
+                <h6 class="material-title">
+                    <?= e($materialTitle) ?>
+                </h6>
 
-                <span class="material-topic">
-                    <i class="fas fa-book me-1"></i><?= e($materialTopic) ?>
-                </span>
+                <div class="material-meta">
+                    <span class="material-topic">
+                        <i class="fas fa-book"></i>
+                        <?= e($materialTopic) ?>
+                    </span>
 
-                <div class="material-id mt-2">
-                    Mã tài liệu: #<?= $materialId ?>
+                    <span class="material-id">
+                        Mã tài liệu #<?= $materialId ?>
+                    </span>
                 </div>
             </div>
         </div>
 
-        <span class="badge bg-light text-dark border">
+        <span class="material-file-count">
+            <i class="fas fa-paperclip"></i>
             <?= $fileCount ?> tệp
         </span>
+
     </div>
 
+    <!-- Các thao tác -->
     <div class="material-actions">
+
         <?php if ($fileCount > 0): ?>
             <div class="dropdown">
-                <button class="btn btn-sm btn-outline-success dropdown-toggle"
+                <button class="material-action-btn action-file dropdown-toggle"
                         type="button"
                         data-bs-toggle="dropdown"
                         aria-expanded="false">
-                    <i class="fas fa-paperclip me-1"></i>
-                    Tệp đính kèm (<?= $fileCount ?>)
+                    <i class="fas fa-paperclip"></i>
+                    <span>Tệp đính kèm</span>
+                    <span class="action-count"><?= $fileCount ?></span>
                 </button>
 
-                <ul class="dropdown-menu file-dropdown-menu shadow p-2">
+                <ul class="dropdown-menu file-dropdown-menu shadow">
+
                     <?php foreach ($validFiles as $file): ?>
                         <?php
                         $safeFile = basename($file);
@@ -61,58 +74,90 @@ $searchText = mb_strtolower(
 
                         <li>
                             <div class="attachment-row">
-                                <a class="dropdown-item file-dropdown-item flex-grow-1"
+
+                                <a class="dropdown-item file-dropdown-item"
                                    href="../uploads/<?= rawurlencode($safeFile) ?>"
                                    target="_blank"
                                    rel="noopener"
                                    title="<?= $fullTitle ?>">
-                                    <i class="fas fa-file-download text-success me-2"></i>
-                                    <?= displayFileName($safeFile, 40) ?>
+
+                                    <i class="fas fa-file-download"></i>
+
+                                    <span>
+                                        <?= displayFileName($safeFile, 40) ?>
+                                    </span>
                                 </a>
 
                                 <form method="POST"
                                       onsubmit="return confirm('Bạn có chắc chắn muốn xóa tệp này không?');">
-                                    <input type="hidden" name="action" value="delete_attachment">
-                                    <input type="hidden" name="id" value="<?= $materialId ?>">
-                                    <input type="hidden" name="file_name" value="<?= e($safeFile) ?>">
+
+                                    <input type="hidden"
+                                           name="action"
+                                           value="delete_attachment">
+
+                                    <input type="hidden"
+                                           name="id"
+                                           value="<?= $materialId ?>">
+
+                                    <input type="hidden"
+                                           name="file_name"
+                                           value="<?= e($safeFile) ?>">
 
                                     <button type="submit"
-                                            class="btn btn-sm btn-outline-danger"
+                                            class="attachment-delete-btn"
                                             title="Xóa tệp">
                                         <i class="fas fa-trash-alt"></i>
                                     </button>
                                 </form>
+
                             </div>
                         </li>
+
                     <?php endforeach; ?>
+
                 </ul>
             </div>
         <?php endif; ?>
 
         <button type="button"
-                class="btn btn-sm btn-outline-info"
+                class="material-action-btn action-view"
                 data-bs-toggle="modal"
                 data-bs-target="#viewModal<?= $materialId ?>">
-            <i class="fas fa-eye me-1"></i>Xem nội dung
+            <i class="fas fa-eye"></i>
+            <span>Xem nội dung</span>
         </button>
 
         <button type="button"
-                class="btn btn-sm btn-outline-warning"
+                class="material-action-btn action-edit"
                 data-bs-toggle="modal"
                 data-bs-target="#editModal<?= $materialId ?>">
-            <i class="fas fa-edit me-1"></i>Chỉnh sửa
+            <i class="fas fa-pen"></i>
+            <span>Chỉnh sửa</span>
         </button>
-                <form method="POST"
+
+        <form method="POST"
               onsubmit="return confirm('Bạn có chắc chắn muốn xóa tài liệu <?= e($materialTitle) ?> không? Thao tác này không thể hoàn tác.');">
 
-            <input type="hidden" name="action" value="delete_material">
-            <input type="hidden" name="id" value="<?= $materialId ?>">
-            <input type="hidden" name="csrf_token"
+            <input type="hidden"
+                   name="action"
+                   value="delete_material">
+
+            <input type="hidden"
+                   name="id"
+                   value="<?= $materialId ?>">
+
+            <input type="hidden"
+                   name="csrf_token"
                    value="<?= e(Auth::csrfToken()) ?>">
 
-            <button type="submit" class="btn btn-sm btn-outline-danger">
-                <i class="fas fa-trash-alt me-1"></i>Xóa tài liệu
+            <button type="submit"
+                    class="material-action-btn action-delete">
+                <i class="fas fa-trash-alt"></i>
+                <span>Xóa tài liệu</span>
             </button>
+
         </form>
+
     </div>
+
 </article>

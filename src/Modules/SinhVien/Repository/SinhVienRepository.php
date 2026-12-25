@@ -1,6 +1,6 @@
-﻿<?php
+<?php
 
-class HocVienRepository
+class SinhVienRepository
 {
     private $db;
 

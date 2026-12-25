@@ -1,6 +1,6 @@
-﻿<?php
+<?php
 
-class HocVienAdminRepository
+class SinhVienAdminRepository
 {
     private PDO $db;
 

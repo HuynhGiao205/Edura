@@ -160,7 +160,7 @@ function adminNumber($value): string
                             <i class="fas fa-chevron-right ms-auto"></i>
                         </a>
 
-                        <a href="quan_ly_hoc_vien_admin.php" class="quick-link">
+                        <a href="quan_ly_sinh_vien_admin.php" class="quick-link">
                             <i class="fas fa-user-graduate text-success"></i>
                             <div>
                                 <div class="fw-bold">Quản lý Sinh viên</div>

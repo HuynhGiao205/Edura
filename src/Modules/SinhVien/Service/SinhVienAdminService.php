@@ -1,14 +1,14 @@
 <?php
 
-require_once __DIR__ . '/../Repository/HocVienAdminRepository.php';
+require_once __DIR__ . '/../Repository/SinhVienAdminRepository.php';
 
-class HocVienAdminService
+class SinhVienAdminService
 {
-    private HocVienAdminRepository $repository;
+    private SinhVienAdminRepository $repository;
 
     public function __construct()
     {
-        $this->repository = new HocVienAdminRepository();
+        $this->repository = new SinhVienAdminRepository();
     }
 
     public function layDanhSach(string $filter): array

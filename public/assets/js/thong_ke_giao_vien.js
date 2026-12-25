@@ -1,60 +1,115 @@
 
+/**
+ * Khởi tạo biểu đồ phân bố năng lực.
+ */
 function createCompetencyChart(elementId, labels, values, colors) {
     const canvas = document.getElementById(elementId);
 
-    if (!canvas) {
+    if (!canvas || !Array.isArray(values) || values.length === 0) {
         return;
     }
 
     if (typeof Chart === 'undefined') {
-        canvas.parentElement.innerHTML = `
-            <div class="alert alert-warning">
-                Không thể tải thư viện Chart.js.
-                Vui lòng kiểm tra kết nối Internet hoặc CDN.
-            </div>
-        `;
+        const container = canvas.parentElement;
+
+        if (container) {
+            container.innerHTML = `
+                <div class="alert alert-warning mb-0">
+                    Không thể tải thư viện Chart.js.
+                    Vui lòng kiểm tra kết nối Internet hoặc CDN.
+                </div>
+            `;
+        }
+
         return;
     }
 
-    if (!values || values.length === 0) {
-        return;
-    }
+    const chartLabels = Array.isArray(labels) ? labels : [];
+    const chartColors = Array.isArray(colors) ? colors : [];
+
+    const total = values.reduce(
+        (sum, value) => sum + (Number(value) || 0),
+        0
+    );
 
     new Chart(canvas, {
         type: 'doughnut',
+
         data: {
-            labels: labels,
+            labels: chartLabels,
+
             datasets: [{
                 data: values,
-                backgroundColor: colors,
-                borderWidth: 2,
+                backgroundColor: chartColors,
                 borderColor: '#ffffff',
-                hoverOffset: 8
+                borderWidth: 4,
+                hoverBorderWidth: 4,
+                hoverOffset: 7,
+                borderRadius: 5,
+                spacing: 2
             }]
         },
+
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            cutout: '67%',
+
+            animation: {
+                duration: 850,
+                easing: 'easeOutQuart'
+            },
+
             plugins: {
                 legend: {
-                    position: 'right',
+                    position: window.innerWidth < 576 ? 'bottom' : 'right',
+                    align: 'center',
+
                     labels: {
+                        usePointStyle: true,
+                        pointStyle: 'circle',
+                        boxWidth: 8,
+                        boxHeight: 8,
+                        padding: 17,
+                        color: '#69667f',
+
                         font: {
-                            size: 13,
-                            family: 'Segoe UI'
-                        },
-                        padding: 18
+                            size: 11,
+                            family: "'Be Vietnam Pro', 'Segoe UI', sans-serif",
+                            weight: '500'
+                        }
                     }
                 },
+
                 tooltip: {
+                    backgroundColor: '#302b58',
+
+                    titleFont: {
+                        family: "'Be Vietnam Pro', 'Segoe UI', sans-serif",
+                        weight: '700'
+                    },
+
+                    bodyFont: {
+                        family: "'Be Vietnam Pro', 'Segoe UI', sans-serif"
+                    },
+
+                    padding: 12,
+                    cornerRadius: 9,
+                    displayColors: true,
+
                     callbacks: {
                         label: function(context) {
-                            return context.label + ': ' + context.raw + ' bài';
+                            const value = Number(context.raw) || 0;
+
+                            const percent = total > 0
+                                ? ((value / total) * 100).toFixed(1)
+                                : '0.0';
+
+                            return ` ${context.label}: ${value} bài (${percent}%)`;
                         }
                     }
                 }
-            },
-            cutout: '60%'
+            }
         }
     });
 }
@@ -69,18 +124,19 @@ document.addEventListener('DOMContentLoaded', function() {
     try {
         createCompetencyChart(
             'officialChart',
-            JSON.parse(config.dataset.officialLabels),
-            JSON.parse(config.dataset.officialData),
-            JSON.parse(config.dataset.officialColors)
+            JSON.parse(config.dataset.officialLabels || '[]'),
+            JSON.parse(config.dataset.officialData || '[]'),
+            JSON.parse(config.dataset.officialColors || '[]')
         );
 
         createCompetencyChart(
             'analysisChart',
-            JSON.parse(config.dataset.analysisLabels),
-            JSON.parse(config.dataset.analysisData),
-            JSON.parse(config.dataset.analysisColors)
+            JSON.parse(config.dataset.analysisLabels || '[]'),
+            JSON.parse(config.dataset.analysisData || '[]'),
+            JSON.parse(config.dataset.analysisColors || '[]')
         );
+
     } catch (error) {
-        console.error('Lỗi tải dữ liệu biểu đồ:', error);
+        console.error('Lỗi tải dữ liệu biểu đồ thống kê:', error);
     }
 });
