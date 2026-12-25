@@ -156,4 +156,113 @@ class CongBoKetQuaService
             ]
         ];
     }
+    /**
+ * Công bố toàn bộ kết quả thuộc một chủ đề.
+ */
+public function congBoTheoChuDe(
+    string $topic,
+    array $user
+): array {
+    $topic = trim($topic);
+
+    if ($topic === '') {
+        return $this->thatBai(
+            400,
+            'Chủ đề không hợp lệ.'
+        );
+    }
+
+    // Kiểm tra quyền giảng viên với chủ đề.
+    if (
+        ($user['role'] ?? '') === 'teacher'
+        && !$this->coQuyenTheoChuDe(
+            (int)($user['id'] ?? 0),
+            $topic
+        )
+    ) {
+        return $this->thatBai(
+            403,
+            'Bạn không có quyền công bố kết quả của chủ đề này.'
+        );
+    }
+
+    try {
+        $this->db->beginTransaction();
+
+        // Khóa tất cả bài kiểm tra thuộc chủ đề.
+        $questions = $this->repository
+            ->khoaBaiKiemTraTheoChuDe($topic);
+
+        if (empty($questions)) {
+            $this->db->rollBack();
+
+            return $this->thatBai(
+                404,
+                'Không tìm thấy bài kiểm tra thuộc chủ đề này.'
+            );
+        }
+
+        // Lấy tất cả bài nộp hợp lệ trong chủ đề.
+        $submissions = $this->repository
+            ->layBaiNopHopLeTheoChuDe($topic);
+
+        $pendingCount = 0;
+        $validCount = 0;
+
+        foreach ($submissions as $submission) {
+            if (
+                $submission['evaluation_id'] === null
+                || $submission['score'] === null
+            ) {
+                $pendingCount++;
+            } else {
+                $validCount++;
+            }
+        }
+
+        // Chỉ công bố khi tất cả bài hợp lệ đã được chấm.
+        if ($pendingCount > 0) {
+            $this->db->rollBack();
+
+            return $this->thatBai(
+                400,
+                "Chủ đề còn {$pendingCount} bài làm hợp lệ chưa được chấm. Vui lòng chấm đủ trước khi công bố."
+            );
+        }
+
+        if ($validCount === 0) {
+            $this->db->rollBack();
+
+            return $this->thatBai(
+                400,
+                'Chủ đề chưa có kết quả hợp lệ để công bố.'
+            );
+        }
+
+        // Một câu lệnh UPDATE cho toàn bộ chủ đề.
+        $publishedCount = $this->repository
+            ->congBoKetQuaTheoChuDe($topic);
+
+        $this->db->commit();
+
+        return [
+            'status' => 200,
+            'data' => [
+                'success' => true,
+                'message' => $publishedCount > 0
+                    ? "Đã công bố {$publishedCount} kết quả thuộc chủ đề."
+                    : 'Tất cả kết quả của chủ đề đã được công bố trước đó.',
+                'valid_count' => $validCount,
+                'published_count' => $publishedCount
+            ]
+        ];
+
+    } catch (Throwable $e) {
+        if ($this->db->inTransaction()) {
+            $this->db->rollBack();
+        }
+
+        throw $e;
+    }
+}
 }

@@ -44,8 +44,6 @@ $analysisLabels = $data['analysisLabels'];
 $analysisData = $data['analysisData'];
 $analysisColors = $data['analysisColors'];
 
-$criteriaStats = $data['criteriaStats'];
-$outcomeStats = $data['outcomeStats'];
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -90,11 +88,9 @@ $outcomeStats = $data['outcomeStats'];
     data-analysis-colors="<?= e(json_encode($analysisColors)) ?>"
 >
 
-        <?php require __DIR__ . '/../../src/View/components/thongke/BoLocHocPhan.php'; ?>
-        <?php require __DIR__ . '/../../src/View/components/thongke/BangTieuChi.php'; ?>
-        <?php require __DIR__ . '/../../src/View/components/thongke/BangChuanDauRa.php'; ?>
+    <?php require __DIR__ . '/../../src/View/components/thongke/BoLocHocPhan.php'; ?>
 
-        <?php if (!$canViewStats): ?>
+    <?php if (!$canViewStats): ?>
 
             <div class="alert alert-warning shadow-sm">
                 <i class="fas fa-exclamation-triangle me-2"></i>

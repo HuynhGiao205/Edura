@@ -46,10 +46,25 @@ try {
         ]);
     }
 
+    $service = new CongBoKetQuaService();
+
+if (isset($_POST['topic'])) {
+    // Công bố toàn bộ kết quả theo chủ đề.
+    $topic = trim((string)$_POST['topic']);
+
+    $result = $service->congBoTheoChuDe(
+        $topic,
+        $user
+    );
+} else {
+    // Giữ tương thích với chức năng công bố theo bài kiểm tra cũ.
     $questionId = (int)($_POST['question_id'] ?? 0);
 
-    $service = new CongBoKetQuaService();
-    $result = $service->congBo($questionId, $user);
+    $result = $service->congBo(
+        $questionId,
+        $user
+    );
+}
 
     traJSONCongBo(
         (int)$result['status'],
