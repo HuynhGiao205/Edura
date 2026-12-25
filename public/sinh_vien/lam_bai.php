@@ -4,12 +4,27 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../src/Auth.php';
 require_once __DIR__ . '/../../src/Modules/BaiNop/Controller/BaiNopController.php';
+require_once __DIR__ . '/../../src/Modules/CauHoi/Controller/CauHoiController.php';
 
 Auth::require('student');
 
 $user = Auth::user();
 $csrfToken = Auth::csrfToken();
+
 $questionId = (int)($_GET['id'] ?? 0);
+
+// Kiểm tra quyền truy cập bài thi theo lớp/học phần đã ghi danh.
+$cauHoiController = new CauHoiController();
+
+if (
+    !$cauHoiController->kiemTraSinhVienDuocLamBai(
+        $questionId,
+        (int)$user['id']
+    )
+) {
+    http_response_code(403);
+    exit('Bạn không thuộc lớp học phần được phép làm bài kiểm tra này.');
+}
 
 $controller = new BaiNopController();
 

@@ -50,6 +50,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
 
     $selectedCourseId = $courseId;
 }
+// Xóa lớp học phần.
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST'
+    && ($_POST['action'] ?? '') === 'delete_class'
+) {
+    $classId = (int) ($_POST['class_id'] ?? 0);
+
+    $result = $service->xoaLop($classId, $user);
+
+    switch ($result) {
+        case 'success':
+            $message = 'Đã xóa lớp học phần thành công.';
+            break;
+
+        case 'has_students':
+            $message = 'Không thể xóa lớp vì vẫn còn sinh viên tham gia. Hãy xử lý danh sách sinh viên trước.';
+            break;
+
+        case 'not_found':
+            $message = 'Không tìm thấy lớp hoặc bạn không có quyền xóa lớp này.';
+            break;
+
+        default:
+            $message = 'Không thể xóa lớp. Vui lòng kiểm tra lại dữ liệu.';
+            break;
+    }
+
+    // Cập nhật lại danh sách lớp sau thao tác.
+    $data = $service->layDuLieu($user);
+    extract($data);
+}
 
 // Tính số liệu hiển thị.
 $totalClasses = is_array($classes ?? null) ? count($classes) : 0;
@@ -521,6 +552,7 @@ foreach (($classes ?? []) as $class) {
                                             <th>Môn học</th>
                                             <th>Giảng viên</th>
                                             <th class="text-center">Sĩ số</th>
+<th class="text-center">Thao tác</th>
                                         </tr>
                                     </thead>
 
@@ -555,9 +587,32 @@ foreach (($classes ?? []) as $class) {
                                                     </span>
                                                 </td>
 
-                                            </tr>
+<td class="text-center">
+    <?php
+    $canDeleteClass =
+        ($user['role'] ?? '') === 'admin'
+        || (int)($c['teacher_id'] ?? 0) === (int)($user['id'] ?? 0);
+    ?>
 
-                                        <?php endforeach; ?>
+    <?php if ($canDeleteClass): ?>
+        <form method="POST"
+              onsubmit="return confirm('Bạn có chắc chắn muốn xóa lớp học phần này không? Nếu lớp còn sinh viên, hệ thống sẽ từ chối xóa.');">
+
+            <input type="hidden" name="action" value="delete_class">
+            <input type="hidden" name="class_id" value="<?= (int)$c['id'] ?>">
+
+            <button type="submit"
+                    class="btn btn-sm btn-outline-danger">
+                <i class="fas fa-trash-alt"></i>
+                Xóa lớp
+            </button>
+        </form>
+    <?php else: ?>
+        <span class="text-muted">—</span>
+    <?php endif; ?>
+</td>
+</tr>
+<?php endforeach; ?>
 
                                     </tbody>
 

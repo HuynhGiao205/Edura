@@ -149,4 +149,15 @@ class LopService {
 
         return "Đã xử lý thành công $success sinh viên vào Lớp Học Phần. Thất bại: $failed.";
     }
+    public function xoaLop(int $classId, array $user): string
+{
+    $userId = (int) ($user['id'] ?? 0);
+    $isAdmin = ($user['role'] ?? '') === 'admin';
+
+    if ($userId <= 0) {
+        return 'invalid';
+    }
+
+    return $this->repo->xoaLop($classId, $userId, $isAdmin);
+}
 }

@@ -79,25 +79,133 @@ class LopRepository {
         }
     }
 
-    public function layDanhSachLop(array $topics, bool $all): array {
+    public function layDanhSachLop(array $topics, bool $all): array
+{
+    $sql = "
+        SELECT
+            c.id,
+            c.class_name,
+            c.course_code,
+            c.topic,
+            c.teacher_id,
+            MAX(u.full_name) AS teacher_name,
+            (
+                SELECT COUNT(*)
+                FROM users u2
+                WHERE u2.class_id = c.id
+                  AND u2.role = 'student'
+            ) AS student_count
+        FROM classes c
+        LEFT JOIN users u ON u.id = c.teacher_id
+    ";
+
+    if (!$all && !empty($topics)) {
+        $in = implode(',', array_fill(0, count($topics), '?'));
+        $sql .= " WHERE c.topic IN ($in)";
+    }
+
+    $sql .= "
+        GROUP BY
+            c.id,
+            c.class_name,
+            c.course_code,
+            c.topic,
+            c.teacher_id
+        ORDER BY c.course_code ASC, c.id ASC
+    ";
+
+    $stmt = $this->db->prepare($sql);
+    $stmt->execute(!$all && !empty($topics) ? $topics : []);
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+public function xoaLop(int $classId, int $userId, bool $isAdmin = false): string
+{
+    if ($classId <= 0 || $userId <= 0) {
+        return 'invalid';
+    }
+
+    try {
+        $this->db->beginTransaction();
+
+        // Khóa bản ghi lớp trong lúc kiểm tra và xóa.
         $sql = "
-            SELECT c.course_code, c.topic,
-                MAX(u.full_name) AS teacher_name,
-                (SELECT COUNT(*) FROM users u2
-                 JOIN classes c2 ON u2.class_id = c2.id
-                 WHERE c2.course_code = c.course_code) AS student_count
-            FROM classes c
-            LEFT JOIN users u ON u.id = c.teacher_id
+            SELECT id, teacher_id
+            FROM classes
+            WHERE id = ?
         ";
 
-        if (!$all && !empty($topics)) {
-            $in = implode(',', array_fill(0, count($topics), '?'));
-            $sql .= " WHERE c.topic IN ($in)";
+        if (!$isAdmin) {
+            $sql .= " AND teacher_id = ?";
         }
 
-        $sql .= " GROUP BY c.course_code, c.topic ORDER BY c.course_code ASC";
+        $sql .= " FOR UPDATE";
+
         $stmt = $this->db->prepare($sql);
-        $stmt->execute(!$all && !empty($topics) ? $topics : []);
-        return $stmt->fetchAll();
+
+        if ($isAdmin) {
+            $stmt->execute([$classId]);
+        } else {
+            $stmt->execute([$classId, $userId]);
+        }
+
+        $class = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$class) {
+            $this->db->rollBack();
+            return 'not_found';
+        }
+
+        // Kiểm tra sinh viên đang tham gia qua users.class_id.
+        $stmt = $this->db->prepare("
+            SELECT COUNT(*)
+            FROM users
+            WHERE class_id = ?
+              AND role = 'student'
+        ");
+        $stmt->execute([$classId]);
+
+        $userStudentCount = (int) $stmt->fetchColumn();
+
+        // Kiểm tra sinh viên đang tham gia qua student_classes.
+        $stmt = $this->db->prepare("
+            SELECT COUNT(*)
+            FROM student_classes
+            WHERE class_id = ?
+        ");
+        $stmt->execute([$classId]);
+
+        $enrollmentCount = (int) $stmt->fetchColumn();
+
+        if ($userStudentCount > 0 || $enrollmentCount > 0) {
+            $this->db->rollBack();
+            return 'has_students';
+        }
+
+        // Xóa đúng lớp đã kiểm tra quyền sở hữu.
+        $stmt = $this->db->prepare("
+            DELETE FROM classes
+            WHERE id = ?
+        ");
+        $stmt->execute([$classId]);
+
+        if ($stmt->rowCount() !== 1) {
+            $this->db->rollBack();
+            return 'failed';
+        }
+
+        $this->db->commit();
+
+        return 'success';
+
+    } catch (Throwable $e) {
+        if ($this->db->inTransaction()) {
+            $this->db->rollBack();
+        }
+
+        error_log('Lỗi xóa lớp: ' . $e->getMessage());
+
+        return 'failed';
     }
+}
 }

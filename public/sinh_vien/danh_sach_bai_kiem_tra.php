@@ -1,4 +1,3 @@
-
 <?php
 require __DIR__ . '/../../config/database.php';
 require __DIR__ . '/../../src/Auth.php';
@@ -9,19 +8,26 @@ require_once __DIR__ . '/../../src/Modules/BaiNop/Controller/BaiNopController.ph
 Auth::require('student');
 
 $user = Auth::user();
+$studentId = (int)$user['id'];
 
+// Chỉ lấy bài kiểm tra thuộc lớp/học phần sinh viên đã ghi danh.
 $service = new CauHoiController();
-$questions = $service->layTatCa();
+$questions = $service->layDanhSachChoSinhVien($studentId);
 
 $baiNopController = new BaiNopController();
-$submissions = $baiNopController->layCuaHocVien((int)$user['id']);
+$submissions = $baiNopController->layCuaHocVien($studentId);
 
 $attemptCounts = [];
 
 foreach ($submissions as $submission) {
     $answer = $submission['answer_text'] ?? '';
 
-    if (strpos($answer, '[BÀI THI BỊ HỦY DO HỌC VIÊN RỜI KHỎI MÀN HÌNH THI]') !== false) {
+    if (
+        strpos(
+            $answer,
+            '[BÀI THI BỊ HỦY DO HỌC VIÊN RỜI KHỎI MÀN HÌNH THI]'
+        ) !== false
+    ) {
         continue;
     }
 
@@ -29,7 +35,7 @@ foreach ($submissions as $submission) {
     $attemptCounts[$id] = ($attemptCounts[$id] ?? 0) + 1;
 }
 
-// Gom các bài kiểm tra theo chủ đề
+// Gom các bài kiểm tra theo chủ đề.
 $groupedQuestions = [];
 
 foreach ($questions as $q) {
@@ -68,7 +74,10 @@ foreach ($questions as $q) {
             <?php if (empty($groupedQuestions)): ?>
                 <div class="alert alert-info text-center py-5 shadow-sm">
                     <i class="fas fa-inbox fa-3x mb-3 text-muted"></i>
-                    <h5>Hiện chưa có bài kiểm tra nào.</h5>
+                    <h5>Hiện chưa có bài kiểm tra nào dành cho lớp học của bạn.</h5>
+                    <p class="mb-0 text-muted">
+                        Bài kiểm tra sẽ xuất hiện khi giảng viên tạo bài cho học phần bạn đang theo học.
+                    </p>
                 </div>
             <?php else: ?>
                 <div class="d-flex flex-column gap-3">
@@ -123,12 +132,12 @@ foreach ($questions as $q) {
                                     <div class="row g-3">
                                         <?php foreach ($topicQuestions as $q): ?>
                                             <?php
-renderTheBaiKiemTra(
-    $q,
-    $topic,
-    $attemptCounts[(int)$q['id']] ?? 0
-);
-?>
+                                            renderTheBaiKiemTra(
+                                                $q,
+                                                $topic,
+                                                $attemptCounts[(int)$q['id']] ?? 0
+                                            );
+                                            ?>
                                         <?php endforeach; ?>
                                     </div>
                                 </div>

@@ -158,4 +158,136 @@ class CauHoiRepository
 
     return $stmt->fetchAll(PDO::FETCH_COLUMN);
 }
+/**
+ * Kiểm tra sinh viên có được phép truy cập bài thi hay không.
+ *
+ * - Câu hỏi có course_id: đối chiếu course_code của lớp.
+ * - Câu hỏi không có course_id: đối chiếu topic của lớp.
+ * - Lấy lớp từ cả student_classes và users.class_id.
+ */
+public function kiemTraSinhVienDuocLamBai(
+    int $questionId,
+    int $studentId
+): bool {
+    if ($questionId <= 0 || $studentId <= 0) {
+        return false;
+    }
+
+    $stmt = getDB()->prepare("
+        SELECT EXISTS (
+            SELECT 1
+            FROM questions q
+            LEFT JOIN courses c ON c.id = q.course_id
+            WHERE q.id = ?
+              AND q.status = 'active'
+              AND (
+                    (
+                        q.course_id IS NOT NULL
+                        AND c.course_code IS NOT NULL
+                        AND EXISTS (
+                            SELECT 1
+                            FROM (
+                                SELECT class_id
+                                FROM student_classes
+                                WHERE student_id = ?
+
+                                UNION
+
+                                SELECT class_id
+                                FROM users
+                                WHERE id = ?
+                                  AND class_id IS NOT NULL
+                            ) enrolled
+                            INNER JOIN classes cl
+                                ON cl.id = enrolled.class_id
+                            WHERE cl.course_code = c.course_code
+                        )
+                    )
+                    OR
+                    (
+                        q.course_id IS NULL
+                        AND q.topic IS NOT NULL
+                        AND EXISTS (
+                            SELECT 1
+                            FROM (
+                                SELECT class_id
+                                FROM student_classes
+                                WHERE student_id = ?
+
+                                UNION
+
+                                SELECT class_id
+                                FROM users
+                                WHERE id = ?
+                                  AND class_id IS NOT NULL
+                            ) enrolled
+                            INNER JOIN classes cl
+                                ON cl.id = enrolled.class_id
+                            WHERE TRIM(cl.topic) = TRIM(q.topic)
+                        )
+                    )
+              )
+        )
+    ");
+
+    $stmt->execute([
+        $questionId,
+        $studentId,
+        $studentId,
+        $studentId,
+        $studentId
+    ]);
+
+    return (bool)$stmt->fetchColumn();
+}
+public function layDanhSachChoSinhVien(int $studentId): array
+{
+    if ($studentId <= 0) {
+        return [];
+    }
+
+    $stmt = getDB()->prepare("
+        SELECT
+            q.*,
+            u.full_name AS author_name
+        FROM questions q
+        LEFT JOIN users u ON u.id = q.created_by
+        LEFT JOIN courses c ON c.id = q.course_id
+        WHERE q.status = 'active'
+          AND EXISTS (
+                SELECT 1
+                FROM (
+                    SELECT class_id
+                    FROM student_classes
+                    WHERE student_id = ?
+
+                    UNION
+
+                    SELECT class_id
+                    FROM users
+                    WHERE id = ?
+                      AND class_id IS NOT NULL
+                ) enrolled
+                INNER JOIN classes cl
+                    ON cl.id = enrolled.class_id
+                WHERE
+                    (
+                        q.course_id IS NOT NULL
+                        AND c.course_code IS NOT NULL
+                        AND cl.course_code = c.course_code
+                    )
+                    OR
+                    (
+                        q.course_id IS NULL
+                        AND q.topic IS NOT NULL
+                        AND TRIM(cl.topic) = TRIM(q.topic)
+                    )
+          )
+        ORDER BY q.id DESC
+    ");
+
+    $stmt->execute([$studentId, $studentId]);
+
+    return $stmt->fetchAll();
+}
 }

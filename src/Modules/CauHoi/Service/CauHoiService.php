@@ -341,4 +341,20 @@ public function luuDanhSachNhap(
     {
         return $this->repository->layChuDeCauHoi();
     }
+
+    public function kiemTraSinhVienDuocLamBai(
+    int $questionId,
+    int $studentId
+): bool {
+    return $this->repository->kiemTraSinhVienDuocLamBai(
+        $questionId,
+        $studentId
+    );
+}
+
+public function layDanhSachChoSinhVien(int $studentId): array
+{
+    return $this->repository->layDanhSachChoSinhVien($studentId);
+}
+
 }

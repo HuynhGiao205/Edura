@@ -35,7 +35,7 @@ $homeLink = ($role === 'admin')
     overflow-y: auto;
     overflow-x: hidden;
     flex: 0 0 270px;
-    padding: 25px 18px !important;
+    padding: 8px 18px 25px !important;
 
     background: linear-gradient(
         180deg,

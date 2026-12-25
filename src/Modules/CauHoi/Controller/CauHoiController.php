@@ -68,4 +68,19 @@ class CauHoiController
     {
         return $this->service->layChuDeCauHoi();
     }
+
+    public function kiemTraSinhVienDuocLamBai(
+    int $questionId,
+    int $studentId
+): bool {
+    return $this->service->kiemTraSinhVienDuocLamBai(
+        $questionId,
+        $studentId
+    );
+}
+
+public function layDanhSachChoSinhVien(int $studentId): array
+{
+    return $this->service->layDanhSachChoSinhVien($studentId);
+}
 }
